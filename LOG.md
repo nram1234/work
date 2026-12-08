@@ -109,6 +109,16 @@ Written as the build goes, not at the end. Read this before the code.
   2 degrees per bin; the measured value happens to be exactly 0.0, but the
   tolerance matches the instrument's resolution rather than today's luck.
   Gate: `flutter test` 15/15, `flutter analyze` clean.
+- Phase 6 - pipeline: `FrameAnalyzer.analyse` follows the spec's order
+  exactly - disposed/busy check, interval throttle (stamped at run start so
+  failures throttle too), synchronous extract before the first `await`,
+  `compute(MetricsCalculator.compute, ...)` for the isolate, gate update
+  back on the UI isolate, then the callback. `_busy` cleared in `finally`,
+  disposal re-checked after `compute` returns so no report is delivered to a
+  dead screen, failures `debugPrint`ed. A first-draft helper class I wrote
+  (`LumaFrameResult`) was pointless indirection and got deleted rather than
+  kept "for later". The initial throttle stamp is negative one interval so
+  the first frame is never skipped. Gate: analyze clean, 15/15 still green.
 
 ## Measurements
 
