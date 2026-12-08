@@ -87,6 +87,17 @@ Written as the build goes, not at the end. Read this before the code.
   `analysisMillis` in the demo swings 1-39ms because `dart run` is debug
   JIT with warmup; the device number gets measured later and stays blank
   above until then.
+- Phase 4 - evaluation and gate: `QualityEvaluator` with the eight exact
+  sentences (two of them on the `tooDark` kind), severities as
+  `(measured - limit) / range` clamped to [0,1] with the spec's tilt scale
+  `(abs(tilt) - maxTilt) / (45 - maxTilt)`; suppressed crushed-shadows under
+  too-dark and glare under washed-out exactly as specified. One deliberate
+  refinement: `tilted` and `tiltUnknown` are mutually exclusive - if the
+  confidence is too low to judge, the frame is not also accused of being
+  crooked, because an untrustworthy reading must not block as a tilt fault.
+  `QualityGate`: goodRun +1 per clean frame, 0 on any issue, `canCapture`
+  needs `requiredConsecutiveGoodFrames` (3), `reset()` after capture.
+  Gate: `dart format`, `flutter analyze` clean.
 
 ## Measurements
 
