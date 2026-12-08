@@ -57,7 +57,8 @@ void main() {
   stdout.writeln(
     '\npixelCount of every frame: ${width}x$height; blur is the variance '
     'of the 4-neighbour Laplacian; tilt is degrees off the nearest frame '
-    'axis; conf is the share of gradient energy at the peak.',
+    'axis; conf is the share of gradient energy on the dominant axis - the '
+    'peak window plus the same window turned 90 degrees.',
   );
 }
 

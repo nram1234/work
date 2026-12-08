@@ -75,8 +75,18 @@ class QualityConfig {
 
   /// Unit: 0-1, share of gradient energy. Below this the edge histogram has
   /// no clear direction and alignment cannot be judged (the app says so
-  /// instead of guessing). Raise it to demand stronger edges before trusting
-  /// a tilt reading; lower it to let faint textures produce a verdict.
+  /// instead of guessing).
+  ///
+  /// The share counts BOTH directions of the dominant axis - the peak and
+  /// the perpendicular, 3 bins (about 7 degrees) either side of each - so a
+  /// rectilinear surface (joints one way, mortar lines the other) reads as
+  /// one confident axis instead of two families that each hold only part of
+  /// the energy. 14 of the 90 bins is what a directionless distribution can
+  /// claim, so uniform noise sits near 0.16 and a real carved wall measures
+  /// near 0.9; 0.25 keeps the two well apart, which is why this number stays
+  /// where it is rather than being lowered to let a noisy reading through.
+  /// Raise it to demand stronger edges before trusting a tilt reading; lower
+  /// it to let faint textures produce a verdict.
   final double minTiltConfidence;
 
   /// Unit: Sobel gradient magnitude. Gradients weaker than this are ignored

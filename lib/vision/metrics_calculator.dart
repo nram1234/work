@@ -74,6 +74,12 @@ class MetricsCalculator {
 
   static const double _angleBinWidthDegrees = 180.0 / angleBinCount;
 
+  /// Bins either side of an orientation that still count as part of the same
+  /// axis: 3 either side is 7 bins, about +/-7 degrees. Wide enough to hold
+  /// the scatter of a real edge, narrow enough that a texture with no
+  /// preferred direction stays directionless.
+  static const int windowHalfBins = 3;
+
   static FrameMetrics compute(MetricsRequest request) {
     final Stopwatch stopwatch = Stopwatch()..start();
     final LumaFrame frame = request.frame;
@@ -223,19 +229,38 @@ class MetricsCalculator {
       }
     }
     if (totalEnergy > 0 && peakBin >= 0) {
-      // Confidence: share of gradient energy within one bin of the peak.
+      // Window around the peak: energy for the confidence, direction vectors
+      // for the reading.
       double windowEnergy = 0;
       double wx = 0;
       double wy = 0;
-      for (int d = -1; d <= 1; d++) {
+      for (int d = -windowHalfBins; d <= windowHalfBins; d++) {
         final int b = (peakBin + d + angleBinCount) % angleBinCount;
         windowEnergy += binEnergy[b];
         wx += binVecX[b];
         wy += binVecY[b];
       }
-      tiltConfidence = (windowEnergy / totalEnergy).clamp(0.0, 1.0).toDouble();
+
+      // Confidence counts BOTH directions of the axis: the peak plus the
+      // window turned a half turn (45 bins in this histogram). A rectilinear
+      // surface - joints running one way, mortar lines the other - is one
+      // confident axis, not two perpendicular families that each look like
+      // only part of the energy. The mirror is added to the confidence only,
+      // never to wx/wy: at double angle the mirror points the other way and
+      // would cancel the reading it is meant to support.
+      double axisEnergy = windowEnergy;
+      final int mirrorBin = peakBin + angleBinCount ~/ 2;
+      for (int d = -windowHalfBins; d <= windowHalfBins; d++) {
+        final int b = (mirrorBin + d + angleBinCount) % angleBinCount;
+        axisEnergy += binEnergy[b];
+      }
+      tiltConfidence = (axisEnergy / totalEnergy).clamp(0.0, 1.0).toDouble();
+
       // Circular mean direction over the peak window, at double angle, then
-      // halved back: atan2 gives (-180, 180], halved into (-90, 90].
+      // halved back: atan2 gives (-180, 180], halved into (-90, 90]. This
+      // reads the angles INSIDE the bins, weighted by energy, so a level
+      // pattern reads 0.00 rather than the 1.0 that the centre of the bin it
+      // happens to land in would claim.
       double meanAngle = math.atan2(wy, wx) * 0.5 * (180.0 / math.pi);
       if (meanAngle < 0) {
         meanAngle += 180.0;

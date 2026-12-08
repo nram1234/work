@@ -145,6 +145,24 @@ Written as the build goes, not at the end. Read this before the code.
     lookup constant.
   Gate: `dart format`, `flutter analyze` clean, `flutter test` 15/15.
   Device gate: see the next entry - a phone is now connected.
+- Decision (align confidence, measured on the phone): pointed at a bright,
+  sharp carved stone wall the Align chip stayed red with the reading at 1.0
+  degrees, inside the 3 degree limit, because `tiltConfidence` measured
+  0.06-0.11 and the gate is 0.25 - a wall's edges point in many directions,
+  so the peak window held only a small share of the energy. Fixed the
+  DEFINITION, not the constant: confidence now counts both directions of
+  the axis (peak +/-3 bins plus the mirror, 14 of the 90 bins). Measured
+  afterwards: carved wall 0.58-0.92, printed page 0.94, rough stone 0.15,
+  uniform noise 0.16 against the 14/90 = 0.156 floor, so a real wall clears
+  the 0.25 gate several times over while directionless texture still cannot.
+  Lowering the gate instead was considered and rejected: at confidence 0.30
+  the reading's error was 2.4-3.6 degrees against a 3 degree limit.
+- Measured (the 1.0 to 0.0 bias): a level, square frame reads 0.00 degrees -
+  never the 1.0 that the centre of the 0-2 degree bin it lands in would claim
+  - because the reading is the energy-weighted mean of the angles INSIDE the
+  window, not a bin centre. Synthetic stripes at 0/3/7 degrees read
+  0.00/3.0/7.0 with confidence 1.00; the square checkerboard reads 0.0 at
+  0.90 confidence now that both of its perpendicular edge families count.
 
 ## Measurements
 
@@ -158,6 +176,18 @@ False rejections (good frame refused):
 False accepts (bad frame allowed):
 
 ## Where a suggestion or the docs was wrong
+
+- The build prompt (and the `camera` plugin's own docs, in effect) says
+  captures are "written to the app documents directory". They are not. Read
+  the plugin sources: `ImageCaptureProxyApi.java` writes
+  `File.createTempFile(..., context.getCacheDir())` on Android, and
+  `DefaultCamera.swift` writes into `FileManager.default.temporaryDirectory`
+  on iOS - the OS is free to clear both. Found while deciding how to show the
+  saved file name in phase 7; it is what turned "just use the returned path"
+  into a real question, and the user chose `path_provider` so the photos are
+  durable. Note the shape of the mistake: the spec's sentence was not wrong
+  about what the app should do, it was wrong about what the plugin already
+  does.
 
 - The build prompt's alignment recipe (step 4.3/3): "the dominant bin gives
   the dominant edge direction; fold it onto the nearest axis". Taken
