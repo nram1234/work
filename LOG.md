@@ -14,7 +14,9 @@ Written as the build goes, not at the end. Read this before the code.
   the pub.dev version table and the 0.11.x API docs: `startImageStream`,
   `CameraImage.planes/width/height/format`, `lockCaptureOrientation`,
   `takePicture` all exist.
-- No phone connected yet. Device-side numbers below stay blank until one is.
+- Device: a Samsung SM-A225F (Galaxy A22, Android 13, API 33, arm64) is
+  now connected and will be used for the phase 7/8 on-device checks.
+  Device-side numbers below stay blank until they are actually read off it.
 
 ## Decisions and what each cost
 
@@ -119,6 +121,30 @@ Written as the build goes, not at the end. Read this before the code.
   (`LumaFrameResult`) was pointless indirection and got deleted rather than
   kept "for later". The initial throttle stamp is negative one interval so
   the first frame is never skipped. Gate: analyze clean, 15/15 still green.
+- Phase 7 - UI and capture, with a spec conflict the user had to settle:
+  section 5 says captures go "to the app documents directory", section 2
+  says "one package: camera", and the documents directory is only reachable
+  through `path_provider`. I verified where `camera` itself writes
+  (`getCacheDir()` on Android, `FileManager.default.temporaryDirectory` on
+  iOS - so today's photos would sit in OS-cleared cache) and asked the user
+  rather than pick the trade-off for them: answer was add `path_provider`
+  (pure Dart, no native code we write, same class as the permitted
+  `cupertino_icons`). Capture now stops the stream, shoots, copies to
+  `frameguard_YYYYMMDD_HHMMSS_mmm.jpg` in the documents dir, restarts the
+  stream and resets the gate, in that order.
+  Two design decisions worth recording:
+  - the unlock haptic lives in the screen, not the button: a widget only
+    sees the current value of `canCapture`, never the false->true edge, and
+    firing on every rebuild would buzz continuously;
+  - `CameraPreview` lays itself out with `AspectRatio`, and giving that
+    tight screen constraints silently STRETCHES the texture (an AspectRatio
+    inside a tight box is just the box). The preview is sized to cover the
+    screen with the overflow clipped, using the same `1 / aspectRatio`
+    rule CameraPreview uses in portrait - which is deterministic here
+    because `lockCaptureOrientation(portraitUp)` makes its orientation
+    lookup constant.
+  Gate: `dart format`, `flutter analyze` clean, `flutter test` 15/15.
+  Device gate: see the next entry - a phone is now connected.
 
 ## Measurements
 

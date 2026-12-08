@@ -11,9 +11,15 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  # The only third-party package in this app, per the spec.
+  # The only package doing camera or image work in this app, per the spec.
   # Image analysis is hand-written Dart; see lib/vision/.
   camera: ^0.11.0
+  # Added in phase 7 with the user's sign-off: the spec wants captures in the
+  # app documents directory (durable), but camera itself only writes to the
+  # OS temp/cache dir (verified in its sources: getCacheDir /
+  # temporaryDirectory). path_provider is pure Dart and we write no native
+  # code - same class of utility as cupertino_icons. See LOG.md.
+  path_provider: ^2.1.4
 
 dev_dependencies:
   flutter_test:
