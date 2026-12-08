@@ -41,12 +41,52 @@ Written as the build goes, not at the end. Read this before the code.
   plus `clippedLuma = 250`. Interpretation note: the spec says the 250 is
   "on the metrics request" but also that all thresholds live in one file;
   I put the constant in `quality_config.dart` (the non-negotiable wins) and
-  `MetricsRequest` will default from it, so no literal 250 exists anywhere
-  else. Added `tiltSeverityFullScaleDegrees = 45.0` for the same reason -
+  the request is built FROM it, so no literal 250 exists anywhere else.
+  Added `tiltSeverityFullScaleDegrees = 45.0` for the same reason -
   it encodes the spec's fixed `45` in the tilt severity formula as a named,
   commented constant. Models: `LumaFrame`, `FrameMetrics`, `QualityIssue` /
   `FrameQualityReport` (7 kinds, 8 sentences - `tooDark` carries two
   messages). Gate: `dart format` 1 file re-wrapped, `flutter analyze` clean.
+- Phase 3 - measurement: before writing `LumaExtractor` I read the actual
+  plugin sources in the pub cache instead of trusting memory:
+  `camera_android_camerax` 0.6.30 passes the Y plane through with
+  `bytesPerRow = rowStride` (rows CAN be padded, so rows are indexed by
+  stride, not width); `camera_avfoundation` 0.9.23+2 streams BGRA as ONE
+  non-planar plane with a possibly padded `bytesPerRow`, byte order B,G,R,A;
+  the avfoundation integration test asserts the stream reports
+  `ImageFormatGroup.bgra8888` when asked for it. All three claims the spec
+  made about formats check out.
+- Wrong assumption caught by the analyzer (mine, not the docs'): I wrote
+  `MetricsRequest` defaults as `QualityConfig.standard.clippedLuma`, thinking
+  a const object's field is a compile-time constant. It is not -
+  `const_eval_property_access`, 5 errors. The fix also happens to serve the
+  spec better: defaults would have re-stated every number in a second file,
+  so `MetricsRequest.fromConfig(frame, config)` copies the five values out of
+  the config at runtime and `quality_config.dart` stays the only home for
+  numbers.
+- Demo iteration 1: box blur radius 3 left the blurred checkerboard at blur
+  135, over the spec's "under 100" gate - linear ramps still had kinked
+  corners. Radius 5 smooths them out: blur 18 vs sharp 11881.
+- Alignment design note (worked out on paper before coding): the naive
+  reading of "dominant bin, fold its CENTER onto the axis" biases every
+  measurement up to +1 degree - a perfectly level pattern lands in bin 45,
+  whose center is 91, reading tilt 1.0. Instead each bin keeps an
+  energy-weighted direction vector at DOUBLE the angle (lines have 180
+  degree period, so doubled-angle averaging has no 0/180 wrap), and the
+  peak +/- 1 bin window averages to a circular mean. Demo reads stripes at
+  0/3/7 degrees as 0.0/2.9/7.0, and a level pattern as exactly 0.0.
+- Demo numbers (240x240 frames, debug JIT - device AOT will differ):
+  flat 128 -> mean 128.0, blur 0, conf 0.00; dark 18 -> mean 18.0;
+  checkerboard 60/200 -> blur 11881, conf 0.45, tilt 0.0; same blurred
+  (box r=5) -> blur 18; sine stripes 0/3/7 -> tilt 0.0/2.9/7.0, conf
+  1.00/0.98/0.96 (smooth sines have almost no Laplacian energy, blur 2-3 -
+  they really are soft patterns, so the tilt tests must never be reused as
+  focus tests); two clipped discs -> clip 1.84% (under the 2% washed-out
+  budget), hot cells 2, conf 0.17 (radial edges genuinely cannot support a
+  tilt reading). Gate: analyze clean, demo numbers plausible - pass.
+  `analysisMillis` in the demo swings 1-39ms because `dart run` is debug
+  JIT with warmup; the device number gets measured later and stays blank
+  above until then.
 
 ## Measurements
 
@@ -61,7 +101,18 @@ False accepts (bad frame allowed):
 
 ## Where a suggestion or the docs was wrong
 
-(Empty until it happens. One real example beats five invented ones.)
+- The build prompt's alignment recipe (step 4.3/3): "the dominant bin gives
+  the dominant edge direction; fold it onto the nearest axis". Taken
+  literally with the bin as the reading, a PERFECTLY level frame cannot read
+  as level: a horizontal pattern's gradients land at exactly 90 degrees,
+  which sits in bin 45 = the interval [90, 92), whose representative (the
+  center, 91) folds to a tilt of 1.0 degree - every measurement biased
+  positive by up to a bin. Caught by working the arithmetic on paper before
+  writing the code, then confirmed by the demo: with the energy-weighted
+  circular mean I use instead, the level pattern reads exactly 0.0 and the
+  rotated ones 0.0/2.9/7.0. The spec's parts (90 bins of 2 degrees, fold to
+  [-45, 45], confidence = energy within one bin of the peak) are all kept;
+  only the sub-bin reading is smarter than "use the bin".
 
 ## What still does not work
 
