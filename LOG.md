@@ -37,6 +37,16 @@ Written as the build goes, not at the end. Read this before the code.
   the portrait lock is enforced by the OS, not just by `SystemChrome`.
   Gate: `flutter pub get` ok, `dart format` 0 changed, `flutter analyze`
   clean.
+- Phase 2 - models and config: `QualityConfig` with the 15 tabled fields
+  plus `clippedLuma = 250`. Interpretation note: the spec says the 250 is
+  "on the metrics request" but also that all thresholds live in one file;
+  I put the constant in `quality_config.dart` (the non-negotiable wins) and
+  `MetricsRequest` will default from it, so no literal 250 exists anywhere
+  else. Added `tiltSeverityFullScaleDegrees = 45.0` for the same reason -
+  it encodes the spec's fixed `45` in the tilt severity formula as a named,
+  commented constant. Models: `LumaFrame`, `FrameMetrics`, `QualityIssue` /
+  `FrameQualityReport` (7 kinds, 8 sentences - `tooDark` carries two
+  messages). Gate: `dart format` 1 file re-wrapped, `flutter analyze` clean.
 
 ## Measurements
 
