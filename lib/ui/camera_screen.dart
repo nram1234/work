@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/frame_metrics.dart';
 import '../models/quality_issue.dart';
 import '../services/frame_analysis_service.dart';
 import 'widgets/capture_button.dart';
@@ -119,6 +120,13 @@ class _CameraScreenState extends State<CameraScreen>
       await controller.lockCaptureOrientation(DeviceOrientation.portraitUp);
       await controller.startImageStream(_onFrame);
       _streaming = true;
+      debugPrint(
+        'FrameGuard: camera up - ${controller.description.name}, '
+        'preview ${controller.value.previewSize?.width}x'
+        '${controller.value.previewSize?.height}, '
+        'image ${controller.imageFormatGroup}, '
+        'streaming ${controller.value.isStreamingImages}',
+      );
       if (mounted) {
         setState(() => _initializing = false);
       }
@@ -198,6 +206,38 @@ class _CameraScreenState extends State<CameraScreen>
     if (justUnlocked) {
       HapticFeedback.lightImpact();
     }
+    _logPerf(report);
+  }
+
+  // --------------------------------------------------------- device log
+
+  DateTime _lastPerfLog = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// One line every few seconds: the numbers `LOG.md` asks for, read off a
+  /// real device with `flutter run --release`. Throttled so logging never
+  /// becomes the thing that costs frames.
+  void _logPerf(FrameQualityReport report) {
+    final DateTime now = DateTime.now();
+    if (now.difference(_lastPerfLog) < const Duration(seconds: 3)) {
+      return;
+    }
+    _lastPerfLog = now;
+    final FrameMetrics? m = report.metrics;
+    if (m == null) {
+      return;
+    }
+    debugPrint(
+      'FrameGuard perf: ${_analysesPerSecond().toStringAsFixed(1)}/s over '
+      '$_framesAnalysed frames, analysis ${m.analysisMillis}ms, '
+      'blur ${m.blurScore.toStringAsFixed(0)}, '
+      'tilt ${m.tiltDegrees.toStringAsFixed(1)}deg '
+      'conf ${m.tiltConfidence.toStringAsFixed(2)}, '
+      'luma ${m.meanLuma.toStringAsFixed(0)} '
+      'p05 ${m.p05Luma.toStringAsFixed(0)}, '
+      'clip ${(m.clippedFraction * 100).toStringAsFixed(2)}% '
+      'hot ${m.glareHotCells}, issues ${report.issues.length}, '
+      'run ${report.goodRun}/${report.requiredGoodRun}',
+    );
   }
 
   // ------------------------------------------------------------- capture
@@ -216,6 +256,7 @@ class _CameraScreenState extends State<CameraScreen>
       }
       final XFile shot = await controller.takePicture();
       final String name = await _store(shot);
+      debugPrint('FrameGuard: captured -> $name');
       _analyzer.resetGate();
       if (!mounted) {
         return;
