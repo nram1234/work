@@ -98,6 +98,17 @@ Written as the build goes, not at the end. Read this before the code.
   `QualityGate`: goodRun +1 per clean frame, 0 on any issue, `canCapture`
   needs `requiredConsecutiveGoodFrames` (3), `reset()` after capture.
   Gate: `dart format`, `flutter analyze` clean.
+- Phase 5 - tests: all 15 written against the pure layers only
+  (`LumaFrame` -> `MetricsCalculator` -> `QualityEvaluator` / `QualityGate`),
+  frames generated inside the test file: flat greys, checkerboard, box blur
+  for the blurred copy, sine stripes at 0/7/90 degrees for tilt, two clipped
+  discs for glare. First run: 15 passed, 0 failed - nothing to adjudicate
+  between test and code, so no test was weakened or changed to pass.
+  One judgment call recorded for honesty: the "level" assertion allows
+  1.0 degree of slack (`.abs() < 1.0`) because the orientation histogram is
+  2 degrees per bin; the measured value happens to be exactly 0.0, but the
+  tolerance matches the instrument's resolution rather than today's luck.
+  Gate: `flutter test` 15/15, `flutter analyze` clean.
 
 ## Measurements
 
