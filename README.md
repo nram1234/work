@@ -7,8 +7,9 @@ bright, washed out, glare, blurred, or tilted. The shutter only unlocks after
 the frame has been good for several consecutive frames, so the photo you take
 is the frame you were told was good.
 
-Everything is hand-written Dart: one package (`camera`), no ML, no image
-libraries, no native code.
+Everything is hand-written Dart: `camera` for capture, `gal` only to write
+captures into the platform gallery, no ML, no image libraries, no native
+code of our own.
 
 ## The four checks
 
@@ -136,9 +137,22 @@ threshold change can flip a test — that is the point.
 - **Platform support:** built and verified on Android. iOS uses the
   `bgra8888` path in the extractor (converted with the standard luma
   weights), but no iOS device was available to verify it on.
-- **Photos are stored** in the app documents directory as
-  `frameguard_YYYYMMDD_HHMMSS_mmm.jpg` (copied there from the plugin's
-  temporary file — see `LOG.md` for why `path_provider` was added).
+- **Photos are stored twice.** The durable copy is in the app documents
+  directory as `frameguard_YYYYMMDD_HHMMSS_mmm.jpg` (copied there from the
+  plugin's temporary file — see `LOG.md` for why `path_provider` was
+  added). After that copy succeeds, the same file is written to the
+  platform gallery (MediaStore on Android, the photo library on iOS) with
+  `Gal.putImage`, with no album. Permission surface, verified against
+  `gal` 3.0.1's own sources: Android needs `WRITE_EXTERNAL_STORAGE` only up
+  to API 28 (declared with `maxSdkVersion="28"`; from API 29 MediaStore
+  inserts need no permission when no album is used), and iOS needs
+  `NSPhotoLibraryAddUsageDescription` plus its add-only authorization,
+  which the plugin requests itself on the first save. If the gallery write
+  is denied or fails, the capture still succeeds into the app directory
+  and the caption says the photo was saved in the app but not in the
+  Gallery. **Unverified on a device** — the permission prompts and the
+  gallery appearance need a physical phone (and, for iOS, a Mac-built
+  binary); nothing here has been exercised against a real gallery yet.
 
 ## Layout of the code
 

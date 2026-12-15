@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/frame_metrics.dart';
@@ -50,6 +51,11 @@ class _CameraScreenState extends State<CameraScreen>
   final Stopwatch _sessionClock = Stopwatch()..start();
 
   String? _savedFileName;
+
+  /// Whether the last capture also reached the platform gallery. When the
+  /// gallery write was denied or failed, the app-directory copy above is
+  /// still the saved photo, and the caption says so in one sentence.
+  bool _savedInGallery = true;
 
   @override
   void initState() {
@@ -255,14 +261,20 @@ class _CameraScreenState extends State<CameraScreen>
         _streaming = false;
       }
       final XFile shot = await controller.takePicture();
-      final String name = await _store(shot);
-      debugPrint('FrameGuard: captured -> $name');
+      final ({String name, String path}) stored = await _store(shot);
+      // The app-directory copy is the durable save; the gallery write is a
+      // second, best-effort copy. Its failure (denied permission included)
+      // must never fail the capture - the user is told instead.
+      final bool inGallery = await _saveToGallery(stored.path);
+      debugPrint(
+          'FrameGuard: captured -> ${stored.name} (gallery: $inGallery)');
       _analyzer.resetGate();
       if (!mounted) {
         return;
       }
       setState(() {
-        _savedFileName = name;
+        _savedFileName = stored.name;
+        _savedInGallery = inGallery;
         _report = _analyzer.report;
         _unlocked = false;
       });
@@ -290,13 +302,39 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   /// Copies the plugin's temporary capture into the app documents directory
-  /// under a timestamped name, so the photo survives a cache clear.
-  Future<String> _store(XFile shot) async {
+  /// under a timestamped name, so the photo survives a cache clear. Returns
+  /// the file name (for the caption) and the full path (for the gallery
+  /// write that follows).
+  Future<({String name, String path})> _store(XFile shot) async {
     final Directory dir = await getApplicationDocumentsDirectory();
     final String name = 'frameguard_${_timestamp(DateTime.now())}.jpg';
     final String target = '${dir.path}${Platform.pathSeparator}$name';
     await File(shot.path).copy(target);
-    return name;
+    return (name: name, path: target);
+  }
+
+  /// Best-effort second copy, into the platform gallery (MediaStore on
+  /// Android, the photo library on iOS), via the `gal` plugin. No album is
+  /// used, which is what keeps the permission surface minimal (see the
+  /// Android manifest and `pubspec.yaml`). `putImage` asks for permission
+  /// itself when the platform needs one, so there is no pre-request here;
+  /// a denial surfaces as [GalExceptionType.permissionDenied].
+  ///
+  /// Returns false on any failure - denied permission included - so the
+  /// caller can tell the user the photo is in the app but not the Gallery.
+  /// This method never throws: the capture has already succeeded by the
+  /// time it runs.
+  Future<bool> _saveToGallery(String path) async {
+    try {
+      await Gal.putImage(path);
+      return true;
+    } on GalException catch (e) {
+      debugPrint('FrameGuard: gallery write failed (${e.type}): $e');
+      return false;
+    } catch (e) {
+      debugPrint('FrameGuard: gallery write failed: $e');
+      return false;
+    }
   }
 
   static String _timestamp(DateTime t) {
@@ -355,7 +393,10 @@ class _CameraScreenState extends State<CameraScreen>
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Saved $_savedFileName',
+                  _savedInGallery
+                      ? 'Saved $_savedFileName'
+                      : 'Saved $_savedFileName in the app, but not in the '
+                          'Gallery.',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white70, fontSize: 11),

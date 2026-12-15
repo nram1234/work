@@ -1,6 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed to open the camera; the camera plugin throws without it. -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Gallery write only, and only where the platform requires it: the
+         `gal` plugin writes via MediaStore, which needs no permission from
+         API 29 up; below that, adding a photo needs this permission. We
+         never save to an album (that is what would extend the need to
+         API 29), and we never read media back, so READ_MEDIA_IMAGES is
+         deliberately not declared. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28"/>
     <uses-feature android:name="android.hardware.camera" android:required="true"/>
 
     <application

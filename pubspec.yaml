@@ -20,6 +20,15 @@ dependencies:
   # temporaryDirectory). path_provider is pure Dart and we write no native
   # code - same class of utility as cupertino_icons. See LOG.md.
   path_provider: ^2.1.4
+  # Gallery write (defect 1): `gal` writes to MediaStore (Android) and the
+  # photo library (iOS) and handles the add-only permission request itself.
+  # A platform channel was the alternative; rejected because the project
+  # writes no native code of its own (see LOG.md). Without albums - the only
+  # mode used here - Android needs WRITE_EXTERNAL_STORAGE only up to API 28
+  # and iOS only the add-only usage description (verified in gal 3.0.1's
+  # own sources: SDK_INT > 29 / == 29 without album need no permission, and
+  # requestAuthorization(for: .addOnly) when no album is given).
+  gal: ^3.0.1
 
 dev_dependencies:
   flutter_test:
