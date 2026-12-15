@@ -40,6 +40,7 @@ class FrameQualityReport {
   const FrameQualityReport({
     this.metrics,
     this.issues = const [],
+    this.displayedIssues = const [],
     this.goodRun = 0,
     required this.requiredGoodRun,
   });
@@ -50,6 +51,16 @@ class FrameQualityReport {
   /// Every problem found in this frame, worst-agnostic; use [worstIssue]
   /// for the single sentence the banner shows.
   final List<QualityIssue> issues;
+
+  /// The stabilised set the banner and chips display: an issue kind is
+  /// here only after appearing in several consecutive readings, and stays
+  /// for several readings after it last appeared (see
+  /// `QualityConfig.displayedIssueAppearFrames` /
+  /// `displayedIssueClearFrames`). [issues] stays the instantaneous set,
+  /// and the shutter gate decides on that one - a held (displayed) issue
+  /// may keep the shutter locked, but a displayed-empty frame with a
+  /// current issue never unlocks it.
+  final List<QualityIssue> displayedIssues;
 
   /// Consecutive frames with no issues so far (resets to 0 on any issue and
   /// after every capture).
@@ -70,9 +81,15 @@ class FrameQualityReport {
 
   /// The single worst problem (highest [QualityIssue.severity]), or null
   /// when the frame is clean. The banner shows this one sentence, not seven.
-  QualityIssue? get worstIssue {
+  QualityIssue? get worstIssue => _worstOf(issues);
+
+  /// The worst of the stabilised [displayedIssues] - the sentence the
+  /// banner actually shows, so a one-frame issue never flickers on screen.
+  QualityIssue? get worstDisplayedIssue => _worstOf(displayedIssues);
+
+  static QualityIssue? _worstOf(List<QualityIssue> source) {
     QualityIssue? worst;
-    for (final QualityIssue issue in issues) {
+    for (final QualityIssue issue in source) {
       if (worst == null || issue.severity > worst.severity) {
         worst = issue;
       }

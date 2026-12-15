@@ -181,6 +181,90 @@ double _aboveSeverity(double measured, double limit, double range) {
   return ((measured - limit) / range).clamp(0.0, 1.0).toDouble();
 }
 
+/// A reading-counted stabiliser for the *displayed* issues.
+///
+/// The banner and the chips are rebuilt from every reading (up to ~6.7 per
+/// second), so showing the instantaneous issue set makes the sentence and
+/// the chips change on almost every frame - and `tiltUnknown`/`tilted` are
+/// mutually exclusive per frame, so the Align chip can alternate on
+/// consecutive readings. This stabiliser damps that: an issue kind joins
+/// the displayed set after appearing in
+/// [QualityConfig.displayedIssueAppearFrames] consecutive readings, and
+/// leaves it after being absent for [QualityConfig.displayedIssueClearFrames]
+/// consecutive readings.
+///
+/// It is pure and reading-driven - no Timer, no clock, no widget binding -
+/// so a test can push frames through it. It protects only the text: the
+/// gate below keeps deciding `canCapture` on the instantaneous frame, so a
+/// held issue may keep the shutter locked and a fresh issue locks it
+/// immediately even before it is displayed.
+class IssueStabiliser {
+  IssueStabiliser({this.config = QualityConfig.standard});
+
+  final QualityConfig config;
+
+  final Map<QualityIssueKind, int> _appearStreak = <QualityIssueKind, int>{
+    for (final QualityIssueKind kind in QualityIssueKind.values) kind: 0,
+  };
+  final Map<QualityIssueKind, int> _clearStreak = <QualityIssueKind, int>{
+    for (final QualityIssueKind kind in QualityIssueKind.values) kind: 0,
+  };
+
+  /// The most recent issue seen for each kind, so a held kind keeps its
+  /// last sentence and severity while it is absent but not yet cleared.
+  final Map<QualityIssueKind, QualityIssue> _latest =
+      <QualityIssueKind, QualityIssue>{};
+  final Set<QualityIssueKind> _held = <QualityIssueKind>{};
+
+  /// The currently displayed set, in enum order (stable for tests and for
+  /// the chips, which only test membership anyway).
+  List<QualityIssue> get heldIssues => <QualityIssue>[
+        for (final QualityIssueKind kind in QualityIssueKind.values)
+          if (_held.contains(kind)) _latest[kind]!,
+      ];
+
+  /// Feeds one reading's instantaneous issues; returns the displayed set.
+  List<QualityIssue> update(List<QualityIssue> issues) {
+    final Map<QualityIssueKind, QualityIssue> present =
+        <QualityIssueKind, QualityIssue>{
+      for (final QualityIssue issue in issues) issue.kind: issue,
+    };
+    for (final QualityIssueKind kind in QualityIssueKind.values) {
+      final QualityIssue? issue = present[kind];
+      if (issue != null) {
+        _latest[kind] = issue;
+        _appearStreak[kind] = _appearStreak[kind]! + 1;
+        _clearStreak[kind] = 0;
+        if (_appearStreak[kind]! >= config.displayedIssueAppearFrames) {
+          _held.add(kind);
+        }
+      } else {
+        _appearStreak[kind] = 0;
+        if (_held.contains(kind)) {
+          _clearStreak[kind] = _clearStreak[kind]! + 1;
+          if (_clearStreak[kind]! >= config.displayedIssueClearFrames) {
+            _held.remove(kind);
+            _clearStreak[kind] = 0;
+            _latest.remove(kind);
+          }
+        }
+      }
+    }
+    return heldIssues;
+  }
+
+  /// Forgets every streak and held kind - called with the gate's reset,
+  /// after a capture, so the next photo starts from an empty display.
+  void reset() {
+    for (final QualityIssueKind kind in QualityIssueKind.values) {
+      _appearStreak[kind] = 0;
+      _clearStreak[kind] = 0;
+    }
+    _latest.clear();
+    _held.clear();
+  }
+}
+
 /// The stability gate in front of the shutter.
 ///
 /// A frame earns a point on `goodRun` only when it has no issues at all; any
@@ -191,12 +275,14 @@ double _aboveSeverity(double measured, double limit, double range) {
 class QualityGate {
   QualityGate({this.config = QualityConfig.standard})
       : _evaluator = QualityEvaluator(config: config),
+        _stabiliser = IssueStabiliser(config: config),
         _report = FrameQualityReport(
           requiredGoodRun: config.requiredConsecutiveGoodFrames,
         );
 
   final QualityConfig config;
   final QualityEvaluator _evaluator;
+  final IssueStabiliser _stabiliser;
 
   int _goodRun = 0;
   FrameQualityReport _report;
@@ -208,6 +294,11 @@ class QualityGate {
   int get goodRun => _goodRun;
 
   /// Measures one frame against the checks and advances the run.
+  ///
+  /// The run - and therefore `canCapture` - is decided on the
+  /// instantaneous [issues]; the stabiliser only decides what the report
+  /// displays. A frame with an issue therefore never unlocks the shutter,
+  /// even while that issue is still being held back from the display.
   FrameQualityReport update(FrameMetrics metrics) {
     final List<QualityIssue> issues = _evaluator.evaluate(metrics);
     final int goodRun = issues.isEmpty ? _goodRun + 1 : 0;
@@ -215,15 +306,19 @@ class QualityGate {
     _report = FrameQualityReport(
       metrics: metrics,
       issues: issues,
+      displayedIssues: _stabiliser.update(issues),
       goodRun: goodRun,
       requiredGoodRun: config.requiredConsecutiveGoodFrames,
     );
     return _report;
   }
 
-  /// Called after every capture: the run starts over.
+  /// Called after every capture: the run starts over, and so does the
+  /// displayed set (the capture itself was made on a clean frame, so
+  /// nothing is being hidden by clearing it here).
   void reset() {
     _goodRun = 0;
+    _stabiliser.reset();
     _report = FrameQualityReport(
       metrics: _report.metrics,
       issues: _report.issues,

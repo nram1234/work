@@ -8,6 +8,10 @@ import 'quality_banner.dart';
 /// Green when that check passes, red when it fails, grey dash when there is
 /// nothing to judge yet (no metrics). A dash is not a failure: it never
 /// blocks the shutter, it only says "not measured".
+///
+/// Fail is read from the stabilised `displayedIssues`, not the
+/// instantaneous frame, so a chip does not strobe on consecutive readings
+/// (the shutter gate still locks on the instantaneous frame).
 class IssueChips extends StatelessWidget {
   const IssueChips({super.key, required this.report});
 
@@ -102,7 +106,7 @@ class IssueChips extends StatelessWidget {
     if (!report.hasMetrics) {
       return _ChipState.unknown;
     }
-    for (final QualityIssue issue in report.issues) {
+    for (final QualityIssue issue in report.displayedIssues) {
       if (kinds.contains(issue.kind)) {
         return _ChipState.fail;
       }

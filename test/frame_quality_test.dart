@@ -175,6 +175,95 @@ void main() {
       expect(gate.report.canCapture, isFalse);
     });
   });
+
+  // ------------------------------------------------- displayed stabiliser
+  group('displayed issues', () {
+    final FrameMetrics good = goodMetrics();
+    final FrameMetrics dark = goodMetrics(meanLuma: 10, p05Luma: 10);
+
+    test('an issue is displayed only after the appear count', () {
+      final QualityGate gate = QualityGate(config: config);
+
+      gate.update(dark);
+      expect(gate.report.displayedIssues, isEmpty);
+      expect(gate.report.worstDisplayedIssue, isNull);
+      // The gate is instantaneous even while the display holds back.
+      expect(gate.report.canCapture, isFalse);
+
+      gate.update(dark);
+      expect(gate.report.displayedIssues, isEmpty);
+
+      gate.update(dark);
+      expect(
+        gate.report.displayedIssues.map((QualityIssue i) => i.kind),
+        contains(QualityIssueKind.tooDark),
+      );
+      expect(gate.report.worstDisplayedIssue!.kind, QualityIssueKind.tooDark);
+    });
+
+    test('a displayed issue clears only after the clear count', () {
+      final QualityGate gate = QualityGate(config: config);
+      gate.update(dark);
+      gate.update(dark);
+      gate.update(dark);
+      expect(gate.report.displayedIssues, isNotEmpty);
+
+      gate.update(good);
+      expect(gate.report.displayedIssues, isNotEmpty);
+      gate.update(good);
+      expect(gate.report.displayedIssues, isNotEmpty);
+
+      gate.update(good);
+      expect(gate.report.displayedIssues, isEmpty);
+    });
+
+    test('the worst of the held set is the displayed one', () {
+      final QualityGate gate = QualityGate(config: config);
+      // tooDark severity (55-10)/55 ~ 0.82 beats tilted at 20 degrees
+      // (20-3)/(45-3) ~ 0.40 while both are held.
+      final FrameMetrics both =
+          goodMetrics(meanLuma: 10, tiltDegrees: 20, tiltConfidence: 0.9);
+      gate.update(both);
+      gate.update(both);
+      gate.update(both);
+      expect(gate.report.displayedIssues, hasLength(2));
+      expect(gate.report.worstDisplayedIssue!.kind, QualityIssueKind.tooDark);
+
+      // A later, worse tilt takes the banner over while tooDark is still
+      // being held through its clear streak.
+      final FrameMetrics worseTilt =
+          goodMetrics(tiltDegrees: 44, tiltConfidence: 0.9);
+      gate.update(worseTilt);
+      expect(gate.report.worstDisplayedIssue!.kind, QualityIssueKind.tilted);
+    });
+
+    test('one bad frame among good ones never shows', () {
+      final QualityGate gate = QualityGate(config: config);
+      gate.update(good);
+      gate.update(good);
+      gate.update(dark);
+      expect(gate.report.displayedIssues, isEmpty);
+      gate.update(good);
+      expect(gate.report.displayedIssues, isEmpty);
+      gate.update(good);
+      expect(gate.report.displayedIssues, isEmpty);
+      // ... but the bad frame still broke the instantaneous run.
+      expect(gate.goodRun, 2);
+      expect(gate.report.canCapture, isFalse);
+    });
+
+    test('reset forgets the displayed set', () {
+      final QualityGate gate = QualityGate(config: config);
+      gate.update(dark);
+      gate.update(dark);
+      gate.update(dark);
+      expect(gate.report.displayedIssues, isNotEmpty);
+
+      gate.reset();
+      expect(gate.report.displayedIssues, isEmpty);
+      expect(gate.report.worstDisplayedIssue, isNull);
+    });
+  });
 }
 
 // ---------------------------------------------------------------- helpers

@@ -5,9 +5,16 @@ import '../../models/quality_issue.dart';
 /// The one sentence to fix first.
 ///
 /// Three states, in priority order:
-///  * worst issue  -> red on dark, the exact spec sentence;
+///  * worst displayed issue -> red on dark, the exact spec sentence;
 ///  * shutter open  -> green "ready";
 ///  * clean but the run still building -> neutral, with how far along it is.
+///
+/// "Displayed" is the stabilised set (`report.displayedIssues`): an issue
+/// reaches the banner only after several consecutive readings, so the
+/// sentence does not flicker every frame. The "Ready" and "Hold still"
+/// states keep their instantaneous rules via `canCapture`/`goodRun` - a
+/// frame with a fresh issue locks the shutter (and resets the run) even
+/// before that issue is displayed.
 class QualityBanner extends StatelessWidget {
   const QualityBanner({super.key, required this.report});
 
@@ -47,7 +54,7 @@ class QualityBanner extends StatelessWidget {
     if (!report.hasMetrics) {
       return const _BannerContent(msgMeasuring, colorNeutral);
     }
-    final QualityIssue? worst = report.worstIssue;
+    final QualityIssue? worst = report.worstDisplayedIssue;
     if (worst != null) {
       return _BannerContent(worst.message, colorBad);
     }

@@ -29,6 +29,8 @@ class QualityConfig {
     this.analysisSampleStep = 2,
     this.minAnalysisIntervalMs = 150,
     this.requiredConsecutiveGoodFrames = 3,
+    this.displayedIssueAppearFrames = 3,
+    this.displayedIssueClearFrames = 3,
     this.clippedLuma = 250,
     this.tiltSeverityFullScaleDegrees = 45.0,
   });
@@ -120,6 +122,20 @@ class QualityConfig {
   /// This is what stops the button strobing while the hand is still moving.
   final int requiredConsecutiveGoodFrames;
 
+  /// Unit: consecutive readings. An issue kind joins the set the banner and
+  /// chips display only after appearing in this many readings in a row, so
+  /// a one-frame glitch never reaches the screen. Raise it for a calmer
+  /// display (slower to accuse); lower it to react sooner. This count
+  /// protects the text only - the shutter gate still reacts to the
+  /// instantaneous frame.
+  final int displayedIssueAppearFrames;
+
+  /// Unit: consecutive readings. A displayed issue kind leaves the set
+  /// after being absent for this many readings in a row, so the sentence
+  /// does not strobe off again on the very next frame. Raise it to hold a
+  /// complaint longer; lower it to clear sooner.
+  final int displayedIssueClearFrames;
+
   /// Unit: 0-255 luma. A pixel at or above this is counted as clipped
   /// (blown-out) by the exposure and glare checks. The default of 250 leaves
   /// a little room below pure white, where detail is already gone. Raise it
@@ -149,6 +165,8 @@ class QualityConfig {
     int? analysisSampleStep,
     int? minAnalysisIntervalMs,
     int? requiredConsecutiveGoodFrames,
+    int? displayedIssueAppearFrames,
+    int? displayedIssueClearFrames,
     int? clippedLuma,
     double? tiltSeverityFullScaleDegrees,
   }) {
@@ -170,6 +188,10 @@ class QualityConfig {
           minAnalysisIntervalMs ?? this.minAnalysisIntervalMs,
       requiredConsecutiveGoodFrames:
           requiredConsecutiveGoodFrames ?? this.requiredConsecutiveGoodFrames,
+      displayedIssueAppearFrames:
+          displayedIssueAppearFrames ?? this.displayedIssueAppearFrames,
+      displayedIssueClearFrames:
+          displayedIssueClearFrames ?? this.displayedIssueClearFrames,
       clippedLuma: clippedLuma ?? this.clippedLuma,
       tiltSeverityFullScaleDegrees:
           tiltSeverityFullScaleDegrees ?? this.tiltSeverityFullScaleDegrees,

@@ -78,6 +78,8 @@ complaint is louder and more useful).
 | Threshold | Default | Unit | What moving it does |
 |---|---|---|---|
 | `requiredConsecutiveGoodFrames` | 3 | frames | raise to demand a steadier hold |
+| `displayedIssueAppearFrames` | 3 | consecutive readings | raise to show complaints more slowly (calmer banner/chips) |
+| `displayedIssueClearFrames` | 3 | consecutive readings | raise to hold a complaint longer before clearing it |
 | `minAnalysisIntervalMs` | 150 | milliseconds | raise to save CPU; lower for faster feedback |
 | `analysisSampleStep` | 2 | pixels | raise for speed (coarser measurement) |
 
@@ -85,6 +87,16 @@ A frame earns a point only when it has no issues at all; any issue resets the
 run to zero. `canCapture = no issues && goodRun >= 3`. The run requirement is
 what stops the shutter strobing while your hand is still moving. Every
 capture resets the run, so the next photo has to earn the unlock again.
+
+The banner and chips show a *stabilised* set, not the instantaneous frame:
+an issue kind joins the displayed set after `displayedIssueAppearFrames`
+consecutive readings and leaves it after `displayedIssueClearFrames`
+consecutive absences, and the banner sentence is the worst of the held set
+(so `tiltUnknown`/`tilted` alternating on consecutive readings no longer
+strobes the Align chip). Display lag never reaches the shutter: the gate
+keeps deciding the unlock on the instantaneous frame, so a held issue may
+keep the shutter locked, and a frame with any issue never unlocks it even
+before that issue is displayed.
 
 ## How to run
 
