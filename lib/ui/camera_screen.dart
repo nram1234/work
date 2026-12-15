@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/frame_metrics.dart';
 import '../models/quality_issue.dart';
+import '../services/camera_start_guard.dart';
 import '../services/frame_analysis_service.dart';
 import '../vision/preview_geometry.dart';
 import 'widgets/capture_button.dart';
@@ -37,6 +38,11 @@ class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
   CameraController? _controller;
   bool _streaming = false;
+
+  /// Serialises [_startCamera]: overlapping starts are ignored, and a
+  /// start superseded by teardown/dispose disposes its controller on
+  /// arrival instead of leaking it (see `CameraStartGuard`).
+  final CameraStartGuard _startGuard = CameraStartGuard();
 
   /// The image stream's own dimensions (sensor orientation), recorded
   /// from the first [CameraImage]. Null until that frame arrives, and
@@ -88,29 +94,50 @@ class _CameraScreenState extends State<CameraScreen>
     super.dispose();
   }
 
+  /// Lifecycle policy, per state:
+  ///  * `inactive` - a transient interruption (notification shade,
+  ///    control centre, a system dialog). The camera STAYS UP: tearing
+  ///    the session down here made every shade-pull rebuild the camera.
+  ///    The stream keeps delivering (or pauses itself) and the gate run
+  ///    is left alone.
+  ///  * `paused` / `hidden` / `detached` - the app is really going away:
+  ///    tear the camera down and reset the analyser, so a stale gate run
+  ///    can never describe a frame nobody is seeing on return.
+  ///  * `resumed` - start the camera (a no-op overlap is ignored by
+  ///    [_startGuard] if a start is already in flight).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
-      // The spec's lifecycle rule: tear the stream down and start over on
-      // resume. A stale gate run would describe a frame nobody is seeing.
-      _teardownCamera();
-      _analyzer.dispose();
-      _analyzer = FrameAnalyzer();
-      if (mounted) {
-        setState(() {
-          _report = _analyzer.report;
-          _unlocked = false;
-        });
-      }
-    } else if (state == AppLifecycleState.resumed) {
-      _startCamera();
+    switch (state) {
+      case AppLifecycleState.inactive:
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _teardownCamera();
+        _analyzer.dispose();
+        _analyzer = FrameAnalyzer();
+        if (mounted) {
+          setState(() {
+            _report = _analyzer.report;
+            _unlocked = false;
+          });
+        }
+      case AppLifecycleState.resumed:
+        _startCamera();
     }
   }
 
   // ------------------------------------------------------------- camera
 
   Future<void> _startCamera() async {
+    // Re-entry guard: a resumed event (or a retry tap) arriving while a
+    // start is in flight must not build a second controller and leak the
+    // first. The in-flight start publishes its own result, so ignoring
+    // the overlap loses nothing.
+    final int? token = _startGuard.begin();
+    if (token == null) {
+      return;
+    }
     setState(() {
       _initializing = true;
       _cameraError = null;
@@ -137,7 +164,15 @@ class _CameraScreenState extends State<CameraScreen>
       );
       _controller = controller;
       await controller.initialize();
-      if (!mounted) {
+      if (!mounted || !_startGuard.isCurrent(token)) {
+        // The screen is gone, or teardown/a newer start superseded this
+        // one while it was initialising. Dispose the controller just
+        // built - unless teardown already took ownership of it (it
+        // nulls _controller before disposing), to avoid a double dispose.
+        if (identical(_controller, controller)) {
+          _controller = null;
+          await controller.dispose();
+        }
         return;
       }
       await controller.lockCaptureOrientation(DeviceOrientation.portraitUp);
@@ -154,9 +189,17 @@ class _CameraScreenState extends State<CameraScreen>
         setState(() => _initializing = false);
       }
     } on CameraException catch (e) {
-      _fail(_humanMessage(e));
+      // A superseded start failing late must not overwrite the newer
+      // start's state with its error panel.
+      if (_startGuard.isCurrent(token)) {
+        _fail(_humanMessage(e));
+      }
     } catch (e) {
-      _fail('The camera could not be started - $e');
+      if (_startGuard.isCurrent(token)) {
+        _fail('The camera could not be started - $e');
+      }
+    } finally {
+      _startGuard.finish(token);
     }
   }
 
@@ -190,6 +233,9 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _teardownCamera() async {
+    // Any start still in flight is superseded now: when its controller
+    // arrives, _startCamera disposes it instead of publishing it.
+    _startGuard.invalidate();
     final CameraController? controller = _controller;
     _controller = null;
     _streaming = false;
