@@ -43,7 +43,15 @@ class _CameraScreenState extends State<CameraScreen>
   bool _capturing = false;
 
   /// Human sentence for the last camera failure, or null when healthy.
+  /// This is the *start* failure class only: it replaces the whole screen
+  /// (see [_errorPanel]). Capture failures use [_captureError] instead and
+  /// leave the live preview in place.
   String? _cameraError;
+
+  /// Inline, dismissible sentence for the last *capture* failure
+  /// (takePicture / store / gallery), or null. The camera session and the
+  /// image stream stay alive; the next capture attempt clears it.
+  String? _captureError;
 
   FrameQualityReport? _report;
   bool _unlocked = false;
@@ -99,6 +107,7 @@ class _CameraScreenState extends State<CameraScreen>
     setState(() {
       _initializing = true;
       _cameraError = null;
+      _captureError = null;
     });
     try {
       final List<CameraDescription> cameras = await availableCameras();
@@ -253,7 +262,15 @@ class _CameraScreenState extends State<CameraScreen>
     if (controller == null || !controller.value.isInitialized || _capturing) {
       return;
     }
-    setState(() => _capturing = true);
+    setState(() {
+      _capturing = true;
+      _captureError = null;
+    });
+    // The stream is stopped before takePicture below, so any failure from
+    // here on means no photo was saved; the inline message says so. These
+    // failures must not tear down the screen: the camera session is still
+    // alive, so the preview, banner, chips and shutter stay put.
+    bool captureFailed = false;
     try {
       // Spec order: stop the stream, shoot, store, restart, reset the gate.
       if (_streaming) {
@@ -275,15 +292,29 @@ class _CameraScreenState extends State<CameraScreen>
       setState(() {
         _savedFileName = stored.name;
         _savedInGallery = inGallery;
+        _captureError = null;
         _report = _analyzer.report;
         _unlocked = false;
       });
     } on CameraException catch (e) {
-      _fail(_humanMessage(e));
+      captureFailed = true;
+      debugPrint('FrameGuard: capture failed: $e');
+      _showCaptureError(
+        'The photo was not saved - the camera reported a problem. '
+        'Tap the shutter to try again.',
+      );
     } catch (e) {
-      _fail('The photo could not be saved - $e');
+      captureFailed = true;
+      debugPrint('FrameGuard: capture failed: $e');
+      _showCaptureError(
+        'The photo was not saved - tap the shutter to try again.',
+      );
     } finally {
-      // Always bring the preview back, even after a failure.
+      // Always bring the preview back, even after a failure. If the
+      // stream itself cannot restart, the camera session really is gone -
+      // that is a start-class failure (full panel, Try again), unlike the
+      // capture failure above which leaves the session alive.
+      Object? restartError;
       try {
         if (mounted &&
             _controller != null &&
@@ -292,13 +323,32 @@ class _CameraScreenState extends State<CameraScreen>
           await _controller!.startImageStream(_onFrame);
           _streaming = true;
         }
-      } on CameraException catch (e) {
+      } catch (e) {
+        restartError = e;
         debugPrint('FrameGuard: stream restart failed: $e');
+      }
+      if (restartError != null) {
+        _fail(
+          'The camera preview could not be restarted - tap Try again to '
+          'reopen it.',
+        );
+      } else if (captureFailed) {
+        debugPrint('FrameGuard: preview restored after failed capture');
       }
       if (mounted) {
         setState(() => _capturing = false);
       }
     }
+  }
+
+  /// Shows a capture failure inline, without touching the camera session,
+  /// the controller or the image stream. No exception text reaches the
+  /// screen - the details go to the device log in the catch blocks above.
+  void _showCaptureError(String message) {
+    if (!mounted) {
+      return;
+    }
+    setState(() => _captureError = message);
   }
 
   /// Copies the plugin's temporary capture into the app documents directory
@@ -389,6 +439,43 @@ class _CameraScreenState extends State<CameraScreen>
               child: IssueChips(report: report),
             ),
             const Spacer(),
+            if (_captureError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: QualityBanner.colorBad.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          _captureError!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Dismiss',
+                        icon: const Icon(
+                          Icons.close,
+                          color: Colors.white70,
+                          size: 18,
+                        ),
+                        onPressed: () => setState(() => _captureError = null),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (_savedFileName != null) ...<Widget>[
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

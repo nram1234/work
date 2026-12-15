@@ -106,7 +106,13 @@ flutter run --release        # on a connected Android or iOS phone
 ```
 
 The first launch asks for camera permission; deny it and you get a sentence
-explaining what to do plus a **Try again** button.
+explaining what to do plus a **Try again** button. A failure to *start* the
+camera is the only full-screen error: a failure while capturing (the shot,
+the app-directory save, or the gallery write) leaves the preview, banner,
+chips and shutter in place, restarts the image stream, and shows an inline
+dismissible message saying the photo was not saved. (If the stream itself
+cannot restart after a capture, that is a dead session and the full-screen
+Try again panel returns.)
 
 Checks that need no phone:
 
