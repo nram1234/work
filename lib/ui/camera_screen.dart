@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../models/frame_metrics.dart';
 import '../models/quality_issue.dart';
 import '../services/frame_analysis_service.dart';
+import '../vision/preview_geometry.dart';
 import 'widgets/capture_button.dart';
 import 'widgets/framing_guide.dart';
 import 'widgets/issue_chips.dart';
@@ -36,6 +37,12 @@ class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
   CameraController? _controller;
   bool _streaming = false;
+
+  /// The image stream's own dimensions (sensor orientation), recorded
+  /// from the first [CameraImage]. Null until that frame arrives, and
+  /// reset on every (re)start: before it is known the preview falls back
+  /// to the controller's aspect ratio and the framing guide draws nothing.
+  Size2D? _streamSize;
 
   FrameAnalyzer _analyzer = FrameAnalyzer();
 
@@ -108,6 +115,7 @@ class _CameraScreenState extends State<CameraScreen>
       _initializing = true;
       _cameraError = null;
       _captureError = null;
+      _streamSize = null;
     });
     try {
       final List<CameraDescription> cameras = await availableCameras();
@@ -185,6 +193,7 @@ class _CameraScreenState extends State<CameraScreen>
     final CameraController? controller = _controller;
     _controller = null;
     _streaming = false;
+    _streamSize = null;
     if (controller == null) {
       return;
     }
@@ -201,6 +210,14 @@ class _CameraScreenState extends State<CameraScreen>
   // ------------------------------------------------------------ analysis
 
   void _onFrame(CameraImage image) {
+    // Record the stream's own size once: it is the only honest dimensions
+    // for the measured frame, and both the preview layout and the framing
+    // guide are driven from the rectangle it produces.
+    if (_streamSize == null && mounted) {
+      final Size2D size =
+          Size2D(image.width.toDouble(), image.height.toDouble());
+      setState(() => _streamSize = size);
+    }
     // Deliberately not awaited: FrameAnalyzer throttles, skips while busy,
     // and contains its own errors, so a slow frame costs a reading, not the
     // preview.
@@ -429,7 +446,22 @@ class _CameraScreenState extends State<CameraScreen>
       fit: StackFit.expand,
       children: <Widget>[
         _preview(controller),
-        const Center(child: FramingGuide()),
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              // No marks until the stream size is known: wrong marks are
+              // worse than none. The rect itself comes from the same
+              // computation that lays out the preview.
+              final Rect? guideRect = _streamSize == null
+                  ? null
+                  : _toRect(_sharedFrameRect(
+                      controller,
+                      Size2D(constraints.maxWidth, constraints.maxHeight),
+                    ));
+              return FramingGuide(measuredRect: guideRect);
+            },
+          ),
+        ),
         Column(
           children: <Widget>[
             QualityBanner(report: report),
@@ -516,44 +548,73 @@ class _CameraScreenState extends State<CameraScreen>
     );
   }
 
-  /// Full-bleed preview: the texture covers the screen and the overflow is
-  /// cropped, rather than being squeezed into the screen's aspect ratio -
-  /// a squeezed texture visibly stretches the subject, which on a framing
-  /// tool is a lie about the object.
+  /// The one shared rectangle: the part of the screen the image stream
+  /// covers, fitted the way this preview has always fitted (contain:
+  /// whole frame visible, centred, bars on the long axis - never squeezed,
+  /// which on a framing tool would lie about the object).
   ///
-  /// The aspect calculation mirrors `CameraPreview`'s own: in a portrait
-  /// orientation it lays out at `1 / aspectRatio`, and we force portrait by
-  /// locking the capture orientation in [_startCamera], so this box and the
-  /// widget's internal one always agree.
+  /// Once the first streamed frame has told us [_streamSize], the rect is
+  /// computed from the stream's own dimensions; until then it falls back
+  /// to the controller's preview aspect ratio, as [_preview] did before.
+  /// Both the preview layout and the framing guide consume this, so the
+  /// marks sit on the boundary of what is measured - correct after
+  /// rotation (recomputed from fresh constraints on every layout) and
+  /// after resume ([_streamSize] is reset by [_startCamera]).
+  Rect2D _sharedFrameRect(CameraController controller, Size2D screen) {
+    final Size2D? stream = _streamSize;
+    if (stream != null) {
+      return measuredFrameRect(
+        streamSize: stream,
+        screenSize: screen,
+        fit: PreviewFit.contain,
+      );
+    }
+    final double aspectRatio = controller.value.aspectRatio;
+    if (aspectRatio <= 0) {
+      return const Rect2D(left: 0, top: 0, width: 0, height: 0);
+    }
+    // Fallback only: express the preview aspect as a synthetic sensor
+    // size (width / height == aspectRatio) so the same swap applies.
+    return measuredFrameRect(
+      streamSize: Size2D(aspectRatio * 1000, 1000),
+      screenSize: screen,
+      fit: PreviewFit.contain,
+    );
+  }
+
+  static Rect? _toRect(Rect2D rect) {
+    if (rect.isEmpty) {
+      return null;
+    }
+    return Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height);
+  }
+
+  /// Preview laid out from [_sharedFrameRect]: the texture is centred in
+  /// the measured rectangle, not stretched to the screen. In portrait the
+  /// `CameraPreview` widget lays out at `1 / aspectRatio` internally, and
+  /// we force portrait by locking the capture orientation in
+  /// [_startCamera].
   Widget _preview(CameraController controller) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final double aspectRatio = controller.value.aspectRatio;
-        if (aspectRatio <= 0 ||
-            !constraints.hasBoundedWidth ||
-            !constraints.hasBoundedHeight) {
+        if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
           return const SizedBox.shrink();
         }
-        final double previewAspect = 1 / aspectRatio;
-        final double screenAspect =
-            constraints.maxWidth / constraints.maxHeight;
-        final double width;
-        final double height;
-        if (screenAspect > previewAspect) {
-          height = constraints.maxHeight;
-          width = height * previewAspect;
-        } else {
-          width = constraints.maxWidth;
-          height = width / previewAspect;
+        final Rect2D rect = _sharedFrameRect(
+          controller,
+          Size2D(constraints.maxWidth, constraints.maxHeight),
+        );
+        if (rect.isEmpty) {
+          return const SizedBox.shrink();
         }
         return ClipRect(
           child: Stack(
             children: <Widget>[
               Positioned(
-                left: (constraints.maxWidth - width) / 2,
-                top: (constraints.maxHeight - height) / 2,
-                width: width,
-                height: height,
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                height: rect.height,
                 child: CameraPreview(controller),
               ),
             ],

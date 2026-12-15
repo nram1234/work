@@ -150,6 +150,18 @@ threshold change can flip a test — that is the point.
   measured; exposure is judged on brightness alone.
 - **The measurements run on a sampled frame** (`analysisSampleStep` = 2 halves
   each dimension), so detail finer than the sample grid does not contribute.
+- **The framing guide marks the measured frame, computed from the stream.**
+  The dimensions of the first streamed `CameraImage` are recorded and one
+  shared rectangle (pure maths in `lib/vision/preview_geometry.dart`) drives
+  both the preview layout and the guide's corner marks; before the first
+  frame the guide draws nothing. The `camera` plugin (0.11.4) takes a single
+  `ResolutionPreset` — there is no API to request a stream size matching
+  the preview — so when the plugin picks different preview and stream
+  sizes, the measured area can be wider than the visible preview texture
+  (e.g. a 4:3 stream behind a 16:9 preview): the guide then describes what
+  is *measured*, which is wider than the box you see. **Unverified on a
+  device** — the on-screen agreement between marks, texture and measured
+  frame needs a physical phone to confirm.
 - **Rate cap:** at most one analysis per `minAnalysisIntervalMs`, so feedback
   is at most ~6.7 readings per second by design.
 - **Tap to focus is not implemented.** The blur sentence only ever promised
