@@ -146,6 +146,25 @@ threshold change can flip a test — that is the point.
   each dimension), so detail finer than the sample grid does not contribute.
 - **Rate cap:** at most one analysis per `minAnalysisIntervalMs`, so feedback
   is at most ~6.7 readings per second by design.
+- **Tap to focus is not implemented.** The blur sentence only ever promised
+  holding still, and the preview has no tap handler. Implementing it would
+  take: a tap handler over the preview; conversion of the tap position
+  into the preview's normalised coordinate space (the plugin wants the
+  point mapped onto the entire un-altered preview surface, which is not
+  the same rectangle as the screen once the preview is fitted/cropped);
+  a call to `CameraController.setFocusPoint(Offset?)` (normalised
+  `(0,0)`–`(1,1)`, `null` resets — verified in `camera` 0.11.4) and
+  `setFocusMode(FocusMode.auto/locked)`; a visible focus indicator at the
+  tapped point; and a return to auto-focus after a delay (`setFocusPoint`
+  with `null` / `setFocusMode(FocusMode.auto)`). Platform caveats in the
+  pinned plugin versions: Android (`camera_android_camerax` 0.6.30)
+  implements both calls through CameraX metering points (focus point is
+  AF metering only), and iOS (`camera_avfoundation` 0.9.23+2) exposes
+  `setFocusPoint`/`setFocusMode` on `AVCaptureDevice`, where its
+  "locked" mode maps onto one-shot `AutoFocus` rather than a true lock —
+  all verified at source level only; neither platform has been exercised
+  with a tap handler here, and iOS has never run on a device in this
+  project.
 - **Platform support:** built and verified on Android. iOS uses the
   `bgra8888` path in the extractor (converted with the standard luma
   weights), but no iOS device was available to verify it on.

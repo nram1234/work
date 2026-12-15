@@ -25,7 +25,8 @@ class QualityEvaluator {
       'Washed out - reduce the light or shade the surface';
   static const String msgGlare =
       'Glare - tilt the phone a few degrees to move the hotspot';
-  static const String msgBlurred = 'Blurred - hold still or tap to focus';
+  static const String msgBlurred =
+      'Blurred - hold still and let the camera settle';
   static const String msgTilted =
       'Tilted - line the edge of the surface up with the frame';
   static const String msgTiltUnknown =
