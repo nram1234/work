@@ -131,7 +131,7 @@ Checks that need no phone:
 ```bash
 dart format lib test tool    # formatting
 flutter analyze              # must be clean
-flutter test                 # 15 tests, all pure Dart over synthetic frames
+flutter test                 # 53 tests, synthetic frames, no phone needed
 dart run tool/analyse_demo.dart   # prints measurements for known patterns
 ```
 
@@ -232,7 +232,10 @@ lib/vision/metrics_calculator.dart   the maths: pure, isolate-safe
 lib/vision/quality_evaluator.dart    metrics -> issues, plus the stability gate
 lib/services/frame_analysis_service.dart  throttle, skip-while-busy, isolate, errors
 lib/ui/                              the one screen and its five widgets
-test/frame_quality_test.dart         15 tests, synthetic frames, no phone
+test/                              53 tests: measurement/evaluator/gate over
+                                   synthetic frames through the real extract
+                                   path, LumaExtractor, FrameAnalyzer,
+                                   preview geometry, start guard, widgets
 tool/analyse_demo.dart               prints measurements for known patterns
 ```
 

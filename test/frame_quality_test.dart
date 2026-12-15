@@ -1,6 +1,7 @@
-// 15 unit tests for FrameGuard's measurement, evaluation and gating.
+// Unit tests for FrameGuard's measurement, evaluation and gating.
 // No phone, no camera: every frame here is a 240x240 Uint8List this file
-// makes itself.
+// makes itself, measured through the real path (synthetic CameraImage ->
+// LumaExtractor at the app's sample step -> MetricsCalculator).
 //
 // Tilt patterns are smooth sine gradients on purpose. Hard black/white
 // stripes alias into axis-aligned staircase edges, and the gradient
@@ -9,8 +10,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:camera/camera.dart';
-import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frame_guard/config/quality_config.dart';
@@ -20,6 +19,8 @@ import 'package:frame_guard/models/quality_issue.dart';
 import 'package:frame_guard/vision/luma_extractor.dart';
 import 'package:frame_guard/vision/metrics_calculator.dart';
 import 'package:frame_guard/vision/quality_evaluator.dart';
+
+import 'support/synthetic_camera.dart';
 
 void main() {
   final QualityConfig config = QualityConfig.standard;
@@ -48,8 +49,8 @@ void main() {
       // sharp checkerboard ~28738, box-blurred (radius 5) copy ~128.2.
       // At step 1 the same blurred frame scored ~17.7 - which is how a
       // threshold of 90 looked safe in tests that never ran at step 2.
-      final FrameMetrics sharp = measureAtAppStep(checkerboard(8, 60, 200));
-      final FrameMetrics blurred = measureAtAppStep(
+      final FrameMetrics sharp = measure(checkerboard(8, 60, 200));
+      final FrameMetrics blurred = measure(
         boxBlur(checkerboard(8, 60, 200), 5),
       );
 
@@ -165,6 +166,62 @@ void main() {
       expect(
         issues.single.message,
         'Tilted - line the edge of the surface up with the frame',
+      );
+    });
+
+    test('crushed shadows are suppressed when the frame is overall too '
+        'dark, and appear when it is not', () {
+      // Overall too dark: the darkness sentence is the fix-first advice,
+      // the shadow complaint must not also appear (same kind, other
+      // message - the message is what distinguishes them).
+      final List<QualityIssue> dark = evaluate(
+        goodMetrics(meanLuma: 20, p05Luma: 5),
+      );
+      expect(
+        dark.any(
+          (QualityIssue i) => i.message == QualityEvaluator.msgShadowsCrushed,
+        ),
+        isFalse,
+      );
+      expect(
+        dark.any((QualityIssue i) => i.message == QualityEvaluator.msgTooDark),
+        isTrue,
+      );
+
+      // Well-lit overall, crushed p05: the shadows complaint appears.
+      final List<QualityIssue> shadowsOnly = evaluate(
+        goodMetrics(meanLuma: 128, p05Luma: 5),
+      );
+      expect(shadowsOnly, hasLength(1));
+      expect(shadowsOnly.single.message, QualityEvaluator.msgShadowsCrushed);
+    });
+
+    test('glare is suppressed when the frame is washed out, and appears '
+        'when it is not', () {
+      // Washed out + hot cells: only washedOut may be reported.
+      final List<QualityIssue> washed = evaluate(
+        goodMetrics(clippedFraction: 0.5, glareHotCells: 10),
+      );
+      expect(
+        washed.any((QualityIssue i) => i.kind == QualityIssueKind.washedOut),
+        isTrue,
+      );
+      expect(
+        washed.any((QualityIssue i) => i.kind == QualityIssueKind.glare),
+        isFalse,
+      );
+
+      // Hot cells without washing out: glare appears.
+      final List<QualityIssue> glare = evaluate(
+        goodMetrics(clippedFraction: 0.001, glareHotCells: 10),
+      );
+      expect(
+        glare.any((QualityIssue i) => i.kind == QualityIssueKind.glare),
+        isTrue,
+      );
+      expect(
+        glare.any((QualityIssue i) => i.kind == QualityIssueKind.washedOut),
+        isFalse,
       );
     });
   });
@@ -309,41 +366,20 @@ void main() {
 
 // ---------------------------------------------------------------- helpers
 
-FrameMetrics measure(LumaFrame frame) {
-  return MetricsCalculator.compute(
-    MetricsRequest.fromConfig(frame, QualityConfig.standard),
-  );
-}
-
-/// Wraps a full-resolution luma plane as a synthetic yuv420 [CameraImage]
-/// (stride == width, one byte per pixel) - the public `Plane`/
-/// `CameraImage` types have no direct constructors, so this goes through
-/// the platform-interface data types the plugin itself uses.
-CameraImage yuvCameraImage(LumaFrame frame) {
-  return CameraImage.fromPlatformInterface(
-    CameraImageData(
-      format: CameraImageFormat(ImageFormatGroup.yuv420, raw: 35),
-      planes: <CameraImagePlane>[
-        CameraImagePlane(
-          bytes: frame.pixels,
-          bytesPerRow: frame.width,
-          bytesPerPixel: 1,
-        ),
-      ],
-      width: frame.width,
-      height: frame.height,
-    ),
-  );
-}
-
-/// The real app path at the app's own step: extract from a synthetic
-/// camera image at `QualityConfig.analysisSampleStep`, then measure.
-/// Tests that depend on the sample step must use this, never [measure]
-/// on an already-sampled frame.
-FrameMetrics measureAtAppStep(LumaFrame fullResolutionFrame) {
+/// Measures a full-resolution synthetic frame through the real app path:
+/// wrap it as a yuv420 camera image, extract at the ONE shared step
+/// (`QualityConfig.analysisSampleStep` - the same value the service
+/// uses, so a test cannot quietly measure at a different step), then run
+/// the maths. Calling `MetricsCalculator.compute` directly on a
+/// hand-made [LumaFrame] is no longer done anywhere in this file.
+FrameMetrics measure(LumaFrame fullResolutionFrame) {
   final QualityConfig config = QualityConfig.standard;
   final LumaFrame sampled = LumaExtractor.extract(
-    yuvCameraImage(fullResolutionFrame),
+    syntheticYuv420(
+      bytes: fullResolutionFrame.pixels,
+      width: fullResolutionFrame.width,
+      height: fullResolutionFrame.height,
+    ),
     step: config.analysisSampleStep,
   );
   return MetricsCalculator.compute(MetricsRequest.fromConfig(sampled, config));
@@ -358,6 +394,8 @@ List<QualityIssue> evaluate(FrameMetrics metrics) {
 FrameMetrics goodMetrics({
   double meanLuma = 128,
   double p05Luma = 60,
+  double clippedFraction = 0,
+  int glareHotCells = 0,
   double tiltDegrees = 0,
   double tiltConfidence = 0.9,
 }) {
@@ -365,8 +403,8 @@ FrameMetrics goodMetrics({
     meanLuma: meanLuma,
     p05Luma: p05Luma,
     p95Luma: 200,
-    clippedFraction: 0,
-    glareHotCells: 0,
+    clippedFraction: clippedFraction,
+    glareHotCells: glareHotCells,
     blurScore: 500,
     tiltDegrees: tiltDegrees,
     tiltConfidence: tiltConfidence,
