@@ -5,7 +5,12 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  # Raised to the versions pubspec.lock actually pins (dart >=3.12.0,
+  # flutter >=3.44.0). The old '>=3.4.0' lower bound was fiction: the UI
+  # uses Color.withValues, which does not exist in the Flutter that bound
+  # implies. Only the constraint changes here; no dependency versions do.
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.44.0'
 
 dependencies:
   flutter:

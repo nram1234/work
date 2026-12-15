@@ -13,7 +13,6 @@ class FrameMetrics {
     required this.tiltDegrees,
     required this.tiltConfidence,
     required this.pixelCount,
-    required this.analysisMillis,
   });
 
   /// Unit: 0-255 luma. Mean of all pixels.
@@ -50,6 +49,8 @@ class FrameMetrics {
   /// Unit: pixels. How many pixels were measured (after sample step).
   final int pixelCount;
 
-  /// Unit: milliseconds. Wall time the measurement itself took.
-  final int analysisMillis;
+  // No analysisMillis here by design: wall-clock timing of the
+  // measurement is not a property of the frame, and no evaluator should
+  // ever compare it. The service times the compute call and carries the
+  // number on the report instead (see `FrameQualityReport.analysisMillis`).
 }

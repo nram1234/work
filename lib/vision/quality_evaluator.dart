@@ -74,11 +74,7 @@ class QualityEvaluator {
         QualityIssue(
           kind: QualityIssueKind.tooDark,
           message: msgShadowsCrushed,
-          severity: _belowSeverity(
-            metrics.p05Luma,
-            c.minP05Luma,
-            c.minP05Luma,
-          ),
+          severity: _belowSeverity(metrics.p05Luma, c.minP05Luma, c.minP05Luma),
         ),
       );
     }
@@ -123,8 +119,11 @@ class QualityEvaluator {
         QualityIssue(
           kind: QualityIssueKind.blurred,
           message: msgBlurred,
-          severity:
-              _belowSeverity(metrics.blurScore, c.minBlurScore, c.minBlurScore),
+          severity: _belowSeverity(
+            metrics.blurScore,
+            c.minBlurScore,
+            c.minBlurScore,
+          ),
         ),
       );
     }
@@ -220,16 +219,16 @@ class IssueStabiliser {
   /// The currently displayed set, in enum order (stable for tests and for
   /// the chips, which only test membership anyway).
   List<QualityIssue> get heldIssues => <QualityIssue>[
-        for (final QualityIssueKind kind in QualityIssueKind.values)
-          if (_held.contains(kind)) _latest[kind]!,
-      ];
+    for (final QualityIssueKind kind in QualityIssueKind.values)
+      if (_held.contains(kind)) _latest[kind]!,
+  ];
 
   /// Feeds one reading's instantaneous issues; returns the displayed set.
   List<QualityIssue> update(List<QualityIssue> issues) {
     final Map<QualityIssueKind, QualityIssue> present =
         <QualityIssueKind, QualityIssue>{
-      for (final QualityIssue issue in issues) issue.kind: issue,
-    };
+          for (final QualityIssue issue in issues) issue.kind: issue,
+        };
     for (final QualityIssueKind kind in QualityIssueKind.values) {
       final QualityIssue? issue = present[kind];
       if (issue != null) {
@@ -275,11 +274,11 @@ class IssueStabiliser {
 /// next photo has to earn the unlock again.
 class QualityGate {
   QualityGate({this.config = QualityConfig.standard})
-      : _evaluator = QualityEvaluator(config: config),
-        _stabiliser = IssueStabiliser(config: config),
-        _report = FrameQualityReport(
-          requiredGoodRun: config.requiredConsecutiveGoodFrames,
-        );
+    : _evaluator = QualityEvaluator(config: config),
+      _stabiliser = IssueStabiliser(config: config),
+      _report = FrameQualityReport(
+        requiredGoodRun: config.requiredConsecutiveGoodFrames,
+      );
 
   final QualityConfig config;
   final QualityEvaluator _evaluator;
@@ -300,7 +299,7 @@ class QualityGate {
   /// instantaneous [issues]; the stabiliser only decides what the report
   /// displays. A frame with an issue therefore never unlocks the shutter,
   /// even while that issue is still being held back from the display.
-  FrameQualityReport update(FrameMetrics metrics) {
+  FrameQualityReport update(FrameMetrics metrics, {int? analysisMillis}) {
     final List<QualityIssue> issues = _evaluator.evaluate(metrics);
     final int goodRun = issues.isEmpty ? _goodRun + 1 : 0;
     _goodRun = goodRun;
@@ -308,6 +307,7 @@ class QualityGate {
       metrics: metrics,
       issues: issues,
       displayedIssues: _stabiliser.update(issues),
+      analysisMillis: analysisMillis,
       goodRun: goodRun,
       requiredGoodRun: config.requiredConsecutiveGoodFrames,
     );
@@ -323,6 +323,7 @@ class QualityGate {
     _report = FrameQualityReport(
       metrics: _report.metrics,
       issues: _report.issues,
+      analysisMillis: _report.analysisMillis,
       goodRun: 0,
       requiredGoodRun: config.requiredConsecutiveGoodFrames,
     );

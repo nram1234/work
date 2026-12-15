@@ -260,8 +260,10 @@ class _CameraScreenState extends State<CameraScreen>
     // for the measured frame, and both the preview layout and the framing
     // guide are driven from the rectangle it produces.
     if (_streamSize == null && mounted) {
-      final Size2D size =
-          Size2D(image.width.toDouble(), image.height.toDouble());
+      final Size2D size = Size2D(
+        image.width.toDouble(),
+        image.height.toDouble(),
+      );
       setState(() => _streamSize = size);
     }
     // Deliberately not awaited: FrameAnalyzer throttles, skips while busy,
@@ -306,7 +308,7 @@ class _CameraScreenState extends State<CameraScreen>
     }
     debugPrint(
       'FrameGuard perf: ${_analysesPerSecond().toStringAsFixed(1)}/s over '
-      '$_framesAnalysed frames, analysis ${m.analysisMillis}ms, '
+      '$_framesAnalysed frames, analysis ${report.analysisMillis ?? 0}ms, '
       'blur ${m.blurScore.toStringAsFixed(0)}, '
       'tilt ${m.tiltDegrees.toStringAsFixed(1)}deg '
       'conf ${m.tiltConfidence.toStringAsFixed(2)}, '
@@ -347,7 +349,8 @@ class _CameraScreenState extends State<CameraScreen>
       // must never fail the capture - the user is told instead.
       final bool inGallery = await _saveToGallery(stored.path);
       debugPrint(
-          'FrameGuard: captured -> ${stored.name} (gallery: $inGallery)');
+        'FrameGuard: captured -> ${stored.name} (gallery: $inGallery)',
+      );
       _analyzer.resetGate();
       if (!mounted) {
         return;
@@ -500,10 +503,12 @@ class _CameraScreenState extends State<CameraScreen>
               // computation that lays out the preview.
               final Rect? guideRect = _streamSize == null
                   ? null
-                  : _toRect(_sharedFrameRect(
-                      controller,
-                      Size2D(constraints.maxWidth, constraints.maxHeight),
-                    ));
+                  : _toRect(
+                      _sharedFrameRect(
+                        controller,
+                        Size2D(constraints.maxWidth, constraints.maxHeight),
+                      ),
+                    );
               return FramingGuide(measuredRect: guideRect);
             },
           ),
@@ -561,7 +566,7 @@ class _CameraScreenState extends State<CameraScreen>
                   _savedInGallery
                       ? 'Saved $_savedFileName'
                       : 'Saved $_savedFileName in the app, but not in the '
-                          'Gallery.',
+                            'Gallery.',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white70, fontSize: 11),

@@ -41,6 +41,7 @@ class FrameQualityReport {
     this.metrics,
     this.issues = const [],
     this.displayedIssues = const [],
+    this.analysisMillis,
     this.goodRun = 0,
     required this.requiredGoodRun,
   });
@@ -62,6 +63,12 @@ class FrameQualityReport {
   /// current issue never unlocks it.
   final List<QualityIssue> displayedIssues;
 
+  /// Unit: milliseconds. Wall time the measurement that produced
+  /// [metrics] took, timed by the service around the compute call - not
+  /// a property of the frame (which is why it does not live on
+  /// `FrameMetrics`). Null before the first analysis.
+  final int? analysisMillis;
+
   /// Consecutive frames with no issues so far (resets to 0 on any issue and
   /// after every capture).
   final int goodRun;
@@ -77,7 +84,9 @@ class FrameQualityReport {
   bool get isGood => hasMetrics && issues.isEmpty;
 
   /// The shutter is open: clean frame, and clean for long enough.
-  bool get canCapture => issues.isEmpty && goodRun >= requiredGoodRun;
+  /// [isGood] carries both halves of "clean" (measured, and no issues),
+  /// so an unmeasured report can never unlock the shutter.
+  bool get canCapture => isGood && goodRun >= requiredGoodRun;
 
   /// The single worst problem (highest [QualityIssue.severity]), or null
   /// when the frame is clean. The banner shows this one sentence, not seven.

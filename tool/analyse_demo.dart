@@ -38,9 +38,13 @@ void main() {
     '${'tilt'.padLeft(7)}${'conf'.padLeft(6)}${'ms'.padLeft(5)}',
   );
   for (final MapEntry<String, LumaFrame> entry in frames.entries) {
+    // Timed here, by the caller: wall-clock cost is not a measurement,
+    // so it no longer rides inside FrameMetrics.
+    final Stopwatch stopwatch = Stopwatch()..start();
     final FrameMetrics m = MetricsCalculator.compute(
       MetricsRequest.fromConfig(entry.value, QualityConfig.standard),
     );
+    stopwatch.stop();
     stdout.writeln(
       '${entry.key.padRight(26)}'
       '${m.meanLuma.toStringAsFixed(1).padLeft(6)}'
@@ -51,7 +55,7 @@ void main() {
       '${m.blurScore.toStringAsFixed(0).padLeft(9)}'
       '${m.tiltDegrees.toStringAsFixed(1).padLeft(7)}'
       '${m.tiltConfidence.toStringAsFixed(2).padLeft(6)}'
-      '${m.analysisMillis.toString().padLeft(5)}',
+      '${stopwatch.elapsedMilliseconds.toString().padLeft(5)}',
     );
   }
   stdout.writeln(

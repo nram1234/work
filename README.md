@@ -131,12 +131,15 @@ with its unit and a comment saying what moving it does. Nothing else in the
 project hard-codes a threshold.
 
 To tune on a real device, use the **metrics panel** in the app: it shows the
-live values in the same units as the limits — Luma / p05 / Blur, then Align /
-Clip, plus pixel count, analysis time, frames analysed and analyses per
-second. Put a known-good frame in front of the camera, read the numbers, and
-move the limit so it sits comfortably on the right side of them. Re-run
-`flutter test` afterwards; the tests read the limits from the config, so a
-threshold change can flip a test — that is the point.
+live values in the same units as the limits — Luma / p05 / p95, then Blur /
+Align / Clip, then the hot-cell count and the tilt confidence, plus pixel
+count, analysis time, frames analysed and analyses per second. Align shows
+a dash while the tilt confidence is below `minTiltConfidence` (the reading
+the evaluator refuses to judge; the Conf value says why). Put a known-good
+frame in front of the camera, read the numbers, and move the limit so it
+sits comfortably on the right side of them. Re-run `flutter test`
+afterwards; the tests read the limits from the config, so a threshold
+change can flip a test — that is the point.
 
 ## Known limits
 

@@ -27,10 +27,10 @@ import '../vision/quality_evaluator.dart';
 /// `_busy` is cleared in `finally`.
 class FrameAnalyzer {
   FrameAnalyzer({this.config = QualityConfig.standard})
-      : _gate = QualityGate(config: config),
-        // Negative so the very first frame passes the interval check: the
-        // clock starts at 0 and 0 - (-interval) >= interval.
-        _lastRunMs = -config.minAnalysisIntervalMs;
+    : _gate = QualityGate(config: config),
+      // Negative so the very first frame passes the interval check: the
+      // clock starts at 0 and 0 - (-interval) >= interval.
+      _lastRunMs = -config.minAnalysisIntervalMs;
 
   final QualityConfig config;
   final QualityGate _gate;
@@ -73,14 +73,22 @@ class FrameAnalyzer {
         image,
         step: config.analysisSampleStep,
       );
+      // Timing lives here, around the compute call, not inside the
+      // measurement: wall-clock cost is a property of the run, not of
+      // the frame, so FrameMetrics stays a pure measurement.
+      final Stopwatch stopwatch = Stopwatch()..start();
       final FrameMetrics metrics = await compute<MetricsRequest, FrameMetrics>(
         MetricsCalculator.compute,
         MetricsRequest.fromConfig(frame, config),
       );
+      stopwatch.stop();
       if (_disposed) {
         return;
       }
-      final FrameQualityReport report = _gate.update(metrics);
+      final FrameQualityReport report = _gate.update(
+        metrics,
+        analysisMillis: stopwatch.elapsedMilliseconds,
+      );
       onReport(report);
     } catch (error, stackTrace) {
       debugPrint('FrameGuard: frame analysis failed: $error\n$stackTrace');

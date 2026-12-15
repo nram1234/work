@@ -81,7 +81,6 @@ class MetricsCalculator {
   static const int windowHalfBins = 3;
 
   static FrameMetrics compute(MetricsRequest request) {
-    final Stopwatch stopwatch = Stopwatch()..start();
     final LumaFrame frame = request.frame;
     final Uint8List px = frame.pixels;
     final int w = frame.width;
@@ -96,9 +95,7 @@ class MetricsCalculator {
     final int cols = request.glareGridColumns;
     final int rows = request.glareGridRows;
     if (cols < 1 || rows < 1) {
-      throw ArgumentError(
-        'Glare grid must be at least 1x1, got ${cols}x$rows',
-      );
+      throw ArgumentError('Glare grid must be at least 1x1, got ${cols}x$rows');
     }
     final int clippedLuma = request.clippedLuma;
 
@@ -268,7 +265,6 @@ class MetricsCalculator {
       tiltDegrees = _foldToNearestAxis(meanAngle);
     }
 
-    stopwatch.stop();
     return FrameMetrics(
       meanLuma: meanLuma,
       p05Luma: p05Luma,
@@ -279,7 +275,6 @@ class MetricsCalculator {
       tiltDegrees: tiltDegrees,
       tiltConfidence: tiltConfidence,
       pixelCount: n,
-      analysisMillis: stopwatch.elapsedMicroseconds ~/ 1000,
     );
   }
 

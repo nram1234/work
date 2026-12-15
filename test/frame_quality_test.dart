@@ -40,8 +40,9 @@ void main() {
   group('focus', () {
     test('a sharp pattern scores far above the same pattern blurred', () {
       final FrameMetrics sharp = measure(checkerboard(8, 60, 200));
-      final FrameMetrics blurred =
-          measure(boxBlur(checkerboard(8, 60, 200), 5));
+      final FrameMetrics blurred = measure(
+        boxBlur(checkerboard(8, 60, 200), 5),
+      );
       expect(sharp.blurScore, greaterThan(1000));
       expect(blurred.blurScore, lessThan(100));
       expect(sharp.blurScore, greaterThan(blurred.blurScore * 10));
@@ -109,8 +110,9 @@ void main() {
 
     test('a flat frame is blocked for focus and for unknown tilt', () {
       final List<QualityIssue> issues = evaluate(measure(flat(128)));
-      final List<QualityIssueKind> kinds =
-          issues.map((QualityIssue i) => i.kind).toList();
+      final List<QualityIssueKind> kinds = issues
+          .map((QualityIssue i) => i.kind)
+          .toList();
       expect(kinds, contains(QualityIssueKind.blurred));
       expect(kinds, contains(QualityIssueKind.tiltUnknown));
     });
@@ -128,8 +130,10 @@ void main() {
       );
       expect(issues, hasLength(1));
       expect(issues.single.kind, QualityIssueKind.tilted);
-      expect(issues.single.message,
-          'Tilted - line the edge of the surface up with the frame');
+      expect(
+        issues.single.message,
+        'Tilted - line the edge of the surface up with the frame',
+      );
     });
   });
 
@@ -221,8 +225,11 @@ void main() {
       final QualityGate gate = QualityGate(config: config);
       // tooDark severity (55-10)/55 ~ 0.82 beats tilted at 20 degrees
       // (20-3)/(45-3) ~ 0.40 while both are held.
-      final FrameMetrics both =
-          goodMetrics(meanLuma: 10, tiltDegrees: 20, tiltConfidence: 0.9);
+      final FrameMetrics both = goodMetrics(
+        meanLuma: 10,
+        tiltDegrees: 20,
+        tiltConfidence: 0.9,
+      );
       gate.update(both);
       gate.update(both);
       gate.update(both);
@@ -231,8 +238,10 @@ void main() {
 
       // A later, worse tilt takes the banner over while tooDark is still
       // being held through its clear streak.
-      final FrameMetrics worseTilt =
-          goodMetrics(tiltDegrees: 44, tiltConfidence: 0.9);
+      final FrameMetrics worseTilt = goodMetrics(
+        tiltDegrees: 44,
+        tiltConfidence: 0.9,
+      );
       gate.update(worseTilt);
       expect(gate.report.worstDisplayedIssue!.kind, QualityIssueKind.tilted);
     });
@@ -296,7 +305,6 @@ FrameMetrics goodMetrics({
     tiltDegrees: tiltDegrees,
     tiltConfidence: tiltConfidence,
     pixelCount: 240 * 240,
-    analysisMillis: 0,
   );
 }
 
