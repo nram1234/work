@@ -33,11 +33,23 @@ share of pixels at or above `clippedLuma` (washed out).
 
 | Threshold | Default | Unit | What moving it does |
 |---|---|---|---|
-| `minBlurScore` | 90.0 | variance of the 4-neighbour Laplacian | raise to demand a sharper frame; lower to accept softer ones |
+| `minBlurScore` | 90.0 (**provisional**, see below) | variance of the 4-neighbour Laplacian, at sample step `blurCalibrationSampleStep` (= 2, the shipped `analysisSampleStep`) | raise to demand a sharper frame; lower to accept softer ones |
 
 Variance of the Laplacian over interior pixels: high on sharp steps, low on
 ramps. A uniform (featureless) frame has no Laplacian energy at all and is
 therefore reported as blurred — correct, a flat frame carries no detail.
+
+> **`minBlurScore` is not calibrated on a device.** It is quoted at sample
+> step 2 (`blurCalibrationSampleStep`, asserted equal to the shipped
+> `analysisSampleStep`): Laplacian variance is step-dependent — the test
+> patterns score a blurred frame at ~18 at step 1 but ~128 at step 2
+> (sharp: ~11881 vs ~28738), so the provisional 90 does **not** reject that
+> step-2 blurred frame today, and the focus gate must not be described as
+> working until this is measured. Procedure that sets it: run the app on a
+> phone at the shipped step, point it at a sharp carved/printed surface and
+> read Blur in the metrics panel, then at the same surface defocused and
+> read Blur again, and set the threshold between the two readings, well
+> clear of both.
 
 ### 3. Alignment — *is the surface square to the frame?*
 
@@ -167,6 +179,10 @@ change can flip a test — that is the point.
   frame needs a physical phone to confirm.
 - **Rate cap:** at most one analysis per `minAnalysisIntervalMs`, so feedback
   is at most ~6.7 readings per second by design.
+- **`minBlurScore` is uncalibrated on a device** until the procedure in
+  *Focus* above is run at the shipped sample step; at step 2 the synthetic
+  blurred frame scores ~128 against the provisional threshold of 90, so
+  blurred frames are not yet reliably rejected by the focus gate.
 - **Tap to focus is not implemented.** The blur sentence only ever promised
   holding still, and the preview has no tap handler. Implementing it would
   take: a tap handler over the preview; conversion of the tap position

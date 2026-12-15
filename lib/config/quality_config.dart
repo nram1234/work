@@ -27,13 +27,19 @@ class QualityConfig {
     this.glareGridColumns = 8,
     this.glareGridRows = 6,
     this.analysisSampleStep = 2,
+    this.blurCalibrationSampleStep = 2,
     this.minAnalysisIntervalMs = 150,
     this.requiredConsecutiveGoodFrames = 3,
     this.displayedIssueAppearFrames = 3,
     this.displayedIssueClearFrames = 3,
     this.clippedLuma = 250,
     this.tiltSeverityFullScaleDegrees = 45.0,
-  });
+  }) : assert(
+         analysisSampleStep == blurCalibrationSampleStep,
+         'analysisSampleStep must equal blurCalibrationSampleStep: the '
+         'blur threshold is only meaningful at the step it was quoted '
+         'for, and scores at different steps are not comparable',
+       );
 
   /// The configuration the app ships with; identical to `QualityConfig()`.
   static const QualityConfig standard = QualityConfig();
@@ -66,9 +72,20 @@ class QualityConfig {
   /// Lower it to flag a smaller hotspot; raise it to require a bigger one.
   final int minGlareHotCells;
 
-  /// Unit: variance of the 4-neighbour Laplacian. Below this the frame is
-  /// blurred. Raise it to demand a sharper frame (the shutter unlocks more
-  /// slowly while the hand moves); lower it to accept softer frames.
+  /// Unit: variance of the 4-neighbour Laplacian, measured at sample step
+  /// [blurCalibrationSampleStep]. Below this the frame is blurred. Raise
+  /// it to demand a sharper frame (the shutter unlocks more slowly while
+  /// the hand moves); lower it to accept softer frames.
+  ///
+  /// PROVISIONAL - not calibrated on a device. The value was never
+  /// measured against a real camera at the step the app ships, and at
+  /// that step a synthetic blurred frame scores ~128, above this
+  /// threshold: the focus gate as shipped does NOT reject that frame.
+  /// The procedure that sets it: run the app on a phone at the shipped
+  /// step, point it at a sharp carved or printed surface and read Blur
+  /// in the metrics panel, then at the same surface defocused and read
+  /// Blur again, and set this threshold between the two readings, well
+  /// clear of both.
   final double minBlurScore;
 
   /// Unit: degrees. Above this tilt from a frame axis the surface is called
@@ -110,7 +127,22 @@ class QualityConfig {
   /// Unit: pixels. Sample every Nth pixel in each direction while measuring,
   /// so 2 measures a 1280x720 frame at 640x360. Raise it for speed on slow
   /// devices (coarser measurement); lower it for finer measurement.
+  ///
+  /// This is THE measurement step: the app reads it here, and tests must
+  /// use this same value (via `LumaExtractor.extract`) rather than
+  /// quietly measuring at a different step.
   final int analysisSampleStep;
+
+  /// Unit: pixels. The sample step at which [minBlurScore] is quoted.
+  /// Laplacian variance changes character with the step (on the test
+  /// patterns: a blurred frame scores ~18 at step 1 but ~128 at step 2),
+  /// so a threshold quoted at one step is meaningless at another. The
+  /// constructor asserts this equals [analysisSampleStep]: if the app's
+  /// step changes, the blur threshold must be re-quoted (see the device
+  /// procedure on [minBlurScore]) instead of silently changing meaning.
+  /// The shipped value matches the shipped step; the threshold itself
+  /// remains provisional until measured on a device at that step.
+  final int blurCalibrationSampleStep;
 
   /// Unit: milliseconds. At most one analysis runs per this interval, so the
   /// stream is never flooded. Raise it to save CPU (readings get staler);
@@ -163,6 +195,7 @@ class QualityConfig {
     int? glareGridColumns,
     int? glareGridRows,
     int? analysisSampleStep,
+    int? blurCalibrationSampleStep,
     int? minAnalysisIntervalMs,
     int? requiredConsecutiveGoodFrames,
     int? displayedIssueAppearFrames,
@@ -184,6 +217,8 @@ class QualityConfig {
       glareGridColumns: glareGridColumns ?? this.glareGridColumns,
       glareGridRows: glareGridRows ?? this.glareGridRows,
       analysisSampleStep: analysisSampleStep ?? this.analysisSampleStep,
+      blurCalibrationSampleStep:
+          blurCalibrationSampleStep ?? this.blurCalibrationSampleStep,
       minAnalysisIntervalMs:
           minAnalysisIntervalMs ?? this.minAnalysisIntervalMs,
       requiredConsecutiveGoodFrames:

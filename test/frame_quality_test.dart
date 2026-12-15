@@ -9,12 +9,15 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
+import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frame_guard/config/quality_config.dart';
 import 'package:frame_guard/models/frame_metrics.dart';
 import 'package:frame_guard/models/luma_frame.dart';
 import 'package:frame_guard/models/quality_issue.dart';
+import 'package:frame_guard/vision/luma_extractor.dart';
 import 'package:frame_guard/vision/metrics_calculator.dart';
 import 'package:frame_guard/vision/quality_evaluator.dart';
 
@@ -38,14 +41,43 @@ void main() {
 
   // ------------------------------------------------------------- 3, 4
   group('focus', () {
-    test('a sharp pattern scores far above the same pattern blurred', () {
-      final FrameMetrics sharp = measure(checkerboard(8, 60, 200));
-      final FrameMetrics blurred = measure(
+    test('at the shipped sample step the separation is real - and the '
+        'provisional threshold sits below the blurred score', () {
+      // Measured through the real path at the app's own step
+      // (extract at QualityConfig.analysisSampleStep, then compute):
+      // sharp checkerboard ~28738, box-blurred (radius 5) copy ~128.2.
+      // At step 1 the same blurred frame scored ~17.7 - which is how a
+      // threshold of 90 looked safe in tests that never ran at step 2.
+      final FrameMetrics sharp = measureAtAppStep(checkerboard(8, 60, 200));
+      final FrameMetrics blurred = measureAtAppStep(
         boxBlur(checkerboard(8, 60, 200), 5),
       );
-      expect(sharp.blurScore, greaterThan(1000));
-      expect(blurred.blurScore, lessThan(100));
+
+      expect(config.analysisSampleStep, config.blurCalibrationSampleStep);
+      expect(sharp.blurScore, greaterThan(10000)); // tens of thousands
+      expect(blurred.blurScore, closeTo(128.2, 1.0));
       expect(sharp.blurScore, greaterThan(blurred.blurScore * 10));
+
+      // The honest relationship: the provisional minBlurScore (90) does
+      // NOT reject a step-2 blurred frame (128.2 > 90). The threshold is
+      // uncalibrated until the device procedure in quality_config.dart
+      // is run; this test must not be "fixed" by moving the threshold.
+      expect(config.minBlurScore, lessThan(blurred.blurScore));
+      expect(
+        QualityEvaluator(
+          config: config,
+        ).evaluate(blurred).map((QualityIssue i) => i.kind),
+        isNot(contains(QualityIssueKind.blurred)),
+        reason: 'provisional threshold passes the synthetic blurred frame',
+      );
+    });
+
+    test('a config whose steps disagree is refused', () {
+      expect(
+        () =>
+            QualityConfig(analysisSampleStep: 1, blurCalibrationSampleStep: 2),
+        throwsAssertionError,
+      );
     });
 
     test('a uniform frame has no Laplacian energy at all', () {
@@ -281,6 +313,40 @@ FrameMetrics measure(LumaFrame frame) {
   return MetricsCalculator.compute(
     MetricsRequest.fromConfig(frame, QualityConfig.standard),
   );
+}
+
+/// Wraps a full-resolution luma plane as a synthetic yuv420 [CameraImage]
+/// (stride == width, one byte per pixel) - the public `Plane`/
+/// `CameraImage` types have no direct constructors, so this goes through
+/// the platform-interface data types the plugin itself uses.
+CameraImage yuvCameraImage(LumaFrame frame) {
+  return CameraImage.fromPlatformInterface(
+    CameraImageData(
+      format: CameraImageFormat(ImageFormatGroup.yuv420, raw: 35),
+      planes: <CameraImagePlane>[
+        CameraImagePlane(
+          bytes: frame.pixels,
+          bytesPerRow: frame.width,
+          bytesPerPixel: 1,
+        ),
+      ],
+      width: frame.width,
+      height: frame.height,
+    ),
+  );
+}
+
+/// The real app path at the app's own step: extract from a synthetic
+/// camera image at `QualityConfig.analysisSampleStep`, then measure.
+/// Tests that depend on the sample step must use this, never [measure]
+/// on an already-sampled frame.
+FrameMetrics measureAtAppStep(LumaFrame fullResolutionFrame) {
+  final QualityConfig config = QualityConfig.standard;
+  final LumaFrame sampled = LumaExtractor.extract(
+    yuvCameraImage(fullResolutionFrame),
+    step: config.analysisSampleStep,
+  );
+  return MetricsCalculator.compute(MetricsRequest.fromConfig(sampled, config));
 }
 
 List<QualityIssue> evaluate(FrameMetrics metrics) {
