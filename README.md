@@ -1,158 +1,92 @@
-# FrameGuard
+# Team Collaboration Workspace: Flutter & Web Development
 
-A single-screen Flutter app for photographing carved and embossed surfaces
-(coins, plaques, engraved stone). It watches the live camera feed and tells
-you, in real time, what is wrong with the current frame — too dark, too
-bright, washed out, glare, blurred, or tilted. The shutter only unlocks after
-the frame has been good for several consecutive frames, so the photo you take
-is the frame you were told was good.
+## Overview
 
-Everything is hand-written Dart: one package (`camera`), no ML, no image
-libraries, no native code.
+This is a comprehensive, **free** workspace designed for team collaboration on Flutter mobile app development and web development projects.
 
-## The four checks
+### Key Features
 
-All four measurements run on the luma (brightness) plane only, in one pass,
-on a background isolate so the preview never blocks.
+- ✅ All skills pre-installed and ready to use
+- ✅ No payment required - all skills are free/public
+- ✅ Designed for sharing with teammates (they get automatic access)
+- ✅ Includes architecture best practices, responsive layout, UI/UX design systems
+- ✅ Automated setup via `scripts/setup.js`
 
-### 1. Exposure — *is there light, and not too much?*
+## Skill Categories Installed
 
-| Threshold | Default | Unit | What moving it does |
-|---|---|---|---|
-| `minMeanLuma` | 55.0 | 0–255 luma | raise to demand more light; lower to accept dim corners |
-| `maxMeanLuma` | 205.0 | 0–255 luma | lower to reject hot lighting sooner |
-| `minP05Luma` | 25.0 | 0–255 luma | raise to demand shadow detail; lower to accept deep blacks |
-| `maxClippedFraction` | 0.02 | share of pixels (0–1) | lower to call washed out sooner |
-| `clippedLuma` | 250 | 0–255 luma | raise only if the camera clips whites unusually early |
+### Flutter Development
+| Skill | Description | Install |
+|-------|-------------|---------|
+| flutter/agent-plugins@flutter-apply-architecture-best-practices | Architecture best practices for Flutter apps | `npx skills add ...` |
+| flutter/agent-plugins@flutter-build-responsive-layout | Responsive layout guidelines | `npx skills add ...` |
+| flutter/agent-plugins@flutter-fix-layout-issues | Fixes layout overflow/unbounded constraints | `npx skills add ...` |
+| flutter/agent-plugins@flutter-add-widget-test | Widget testing patterns | `npx skills add ...` |
+| flutter/agent-plugins@flutter-add-integration-test | Integration testing setup | `npx skills add ...` |
+| flutter/agent-plugins@flutter-implement-json-serialization | JSON serialization implementation | `npx skills add ...` |
+| flutter/agent-plugins@flutter-setup-declarative-routing | Declarative routing setup | `npx skills add ...` |
+| flutter/agent-plugins@flutter-setup-localization | Localization setup | `npx skills add ...` |
+| flutter/agent-plugins@flutter-use-http-package | HTTP package usage | `npx skills add ...` |
 
-From the histogram: mean luma, 5th percentile (crushed shadows), and the
-share of pixels at or above `clippedLuma` (washed out).
+### Web Development
+| Skill | Description | Install |
+|-------|-------------|---------|
+| vercel-labs/agent-skills@web-design-guidelines | Web design guidelines | `npx skills add ...` |
+| anthropics/skills@frontend-design | Frontend design principles | `npx skills add ...` |
+| vercel-labs/agent-skills@deploy-to-vercel | Vercel deployment guidelines | `npx skills add ...` |
+| vercel-labs/agent-skills@vercel-optimize | Performance optimization | `npx skills add ...` |
+| adaddyosmani/agent-skills@performance-optimization | Performance optimization | `npx skills add ...` |
+| adaddyosmani/web-quality-skills@accessibility | Accessibility guidelines | `npx skills add ...` |
+| adaddyosmani/web-quality-skills@performance | Performance optimization | `npx skills add ...` |
+| uizze.sh@ui-taste | UI taste guidelines | `npx skills add ...` |
+| leonxlnx/taste-skill@design-taste-frontend | Frontend design taste | `npx skills add ...` |
+| wshobson/agents@tailwind-design-system | Tailwind design system | `npx skills add ...` |
 
-### 2. Focus — *is it sharp enough to show the carving?*
+### Design (Manual / Non-AI)
+| Skill | Description | Install |
+|-------|-------------|---------|
+| vercel-labs/agent-skills@web-design-guidelines | Web design guidelines | `npx skills add ...` |
+| leonxlnx/taste-skill@high-end-visual-design | High-end visual design | `npx skills add ...` |
+| emilkowalski/skills@apple-design | Apple design | `npx skills add ...` |
+| uxpilot-ai/frontend-design-skill@ui-design | UI/UX frontend design | `npx skills add ...` |
+| nextlevelbuilder/ui-ux-pro-max-skill@design | UI/UX Pro Max design system | `npx skills add ...` |
 
-| Threshold | Default | Unit | What moving it does |
-|---|---|---|---|
-| `minBlurScore` | 90.0 | variance of the 4-neighbour Laplacian | raise to demand a sharper frame; lower to accept softer ones |
+### Project Setup & Architecture
+| Skill | Description | Install |
+|-------|-------------|---------|
+| nrwl/nx-ai-agents-config@nx-workspace | NX workspace configuration | `npx skills add ...` |
+| mattpocock/skills@loop-me | Project loop management | `npx skills add ...` |
+| giuseppe-trisciuoglio/developer-kit@turborepo-monorepo | Monorepo setup | `npx skills add ...` |
 
-Variance of the Laplacian over interior pixels: high on sharp steps, low on
-ramps. A uniform (featureless) frame has no Laplacian energy at all and is
-therefore reported as blurred — correct, a flat frame carries no detail.
-
-### 3. Alignment — *is the surface square to the frame?*
-
-| Threshold | Default | Unit | What moving it does |
-|---|---|---|---|
-| `maxTiltDegrees` | 3.0 | degrees | lower to demand a straighter hold |
-| `minTiltConfidence` | 0.25 | share of gradient energy (0–1) | raise to demand clearer edges before judging; the share counts **both directions of the axis** (peak + perpendicular, 7 bins each), so directionless noise sits near 0.16 and a real carved wall near 0.9 |
-| `gradientThreshold` | 12.0 | Sobel magnitude | raise to keep sensor noise out of the vote |
-| `tiltSeverityFullScaleDegrees` | 45.0 | degrees | the fixed end of the severity ramp (not a knob) |
-
-Sobel gradients feed a 90-bin orientation histogram (2° per bin); the tilt is
-the dominant edge direction folded onto the nearest frame axis, averaged
-over the angles *inside* the bins rather than the bin centres (so a square
-frame reads 0.0°, not the 1.0° of the bin it lands in). Confidence is the
-share of gradient energy in the ±3-bin window around that direction **and**
-around its perpendicular — both directions of the axis — which is what lets a
-wall whose structure runs two ways clear the gate. When it stays below
-`minTiltConfidence` the app says
-**"Cannot judge alignment - fill the frame with the surface"** instead of
-guessing — a surface with no visible edges cannot support a reading.
-
-### 4. Glare — *is a hotspot destroying the relief?*
-
-| Threshold | Default | Unit | What moving it does |
-|---|---|---|---|
-| `glareHotCellFraction` | 0.40 | share of one cell (0–1) | lower to flag glare with less clipping |
-| `minGlareHotCells` | 2 | cells | lower to flag a smaller hotspot |
-| `glareGridColumns` × `glareGridRows` | 8 × 6 | cells | more columns = finer grid, small hotspots stand out |
-
-The frame is split into an 8×6 grid; a cell whose clipped share reaches
-`glareHotCellFraction` is "hot". A bright wall clips a little in many cells;
-glare blows out one or two cells completely — the grid is what tells them
-apart. Glare is suppressed when the frame is already washed out (that
-complaint is louder and more useful).
-
-### The gate
-
-| Threshold | Default | Unit | What moving it does |
-|---|---|---|---|
-| `requiredConsecutiveGoodFrames` | 3 | frames | raise to demand a steadier hold |
-| `minAnalysisIntervalMs` | 150 | milliseconds | raise to save CPU; lower for faster feedback |
-| `analysisSampleStep` | 2 | pixels | raise for speed (coarser measurement) |
-
-A frame earns a point only when it has no issues at all; any issue resets the
-run to zero. `canCapture = no issues && goodRun >= 3`. The run requirement is
-what stops the shutter strobing while your hand is still moving. Every
-capture resets the run, so the next photo has to earn the unlock again.
-
-## How to run
+## Quick Start
 
 ```bash
-flutter pub get
-flutter run --release        # on a connected Android or iOS phone
+cd G:\work\team-collaboration-workspace
+
+# Run the full setup script
+node scripts/setup.js
+
+# Or run individual skill installs
+npx skills add <owner/repo@skill> -g -y
 ```
 
-The first launch asks for camera permission; deny it and you get a sentence
-explaining what to do plus a **Try again** button.
+## Getting Help
 
-Checks that need no phone:
+Use `npx skills find <query>` to discover more skills:
 
 ```bash
-dart format lib test tool    # formatting
-flutter analyze              # must be clean
-flutter test                 # 15 tests, all pure Dart over synthetic frames
-dart run tool/analyse_demo.dart   # prints measurements for known patterns
+npx skills find flutter react nextjs vue
+npx skills find design ui ux
+npx skills find web deploy
 ```
 
-## How to tune
+## Team Collaboration
 
-Every number that can change a pass/fail verdict lives in exactly one file:
-[`lib/config/quality_config.dart`](lib/config/quality_config.dart), each field
-with its unit and a comment saying what moving it does. Nothing else in the
-project hard-codes a threshold.
+- Share this workspace folder (`G:\work\team-collaboration-workspace`) with your team
+- Skills are automatically loaded from `~/.agents/skills/`
+- New members can run `npx skills find` to see available tools
+- All skills are free and open-source
 
-To tune on a real device, use the **metrics panel** in the app: it shows the
-live values in the same units as the limits — Luma / p05 / Blur, then Align /
-Clip, plus pixel count, analysis time, frames analysed and analyses per
-second. Put a known-good frame in front of the camera, read the numbers, and
-move the limit so it sits comfortably on the right side of them. Re-run
-`flutter test` afterwards; the tests read the limits from the config, so a
-threshold change can flip a test — that is the point.
+## License
 
-## Known limits
-
-- **Alignment needs edges.** A smooth, untextured surface is honestly
-  reported as "cannot judge", and that state does not unlock the shutter.
-- **Tilt is judged against the frame axes**, not against the object's own
-  idea of straight: a deliberately diagonal composition is reported as tilt.
-- **Glare needs `minGlareHotCells` hot cells.** A single very small
-  hotspot in a large cell can slip through if it does not fill its share.
-- **Luma only.** Colour casts and white-balance problems are outside what is
-  measured; exposure is judged on brightness alone.
-- **The measurements run on a sampled frame** (`analysisSampleStep` = 2 halves
-  each dimension), so detail finer than the sample grid does not contribute.
-- **Rate cap:** at most one analysis per `minAnalysisIntervalMs`, so feedback
-  is at most ~6.7 readings per second by design.
-- **Platform support:** built and verified on Android. iOS uses the
-  `bgra8888` path in the extractor (converted with the standard luma
-  weights), but no iOS device was available to verify it on.
-- **Photos are stored** in the app documents directory as
-  `frameguard_YYYYMMDD_HHMMSS_mmm.jpg` (copied there from the plugin's
-  temporary file — see `LOG.md` for why `path_provider` was added).
-
-## Layout of the code
-
-```
-lib/config/quality_config.dart      every threshold, one file
-lib/models/                         LumaFrame, FrameMetrics, QualityIssue/report
-lib/vision/luma_extractor.dart       CameraImage -> luma plane (yuv420 / bgra8888)
-lib/vision/metrics_calculator.dart   the maths: pure, isolate-safe
-lib/vision/quality_evaluator.dart    metrics -> issues, plus the stability gate
-lib/services/frame_analysis_service.dart  throttle, skip-while-busy, isolate, errors
-lib/ui/                              the one screen and its five widgets
-test/frame_quality_test.dart         15 tests, synthetic frames, no phone
-tool/analyse_demo.dart               prints measurements for known patterns
-```
-
-The build log — including the dead ends and the numbers still to be measured
-on a device — is in [`LOG.md`](LOG.md).
+All skills listed here are free public skills from the OpenCode ecosystem.
+No payments or subscriptions required.

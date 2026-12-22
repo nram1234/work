@@ -1,0 +1,33 @@
+{
+  "name": "flutter-web-workspace",
+  "version": "1.0.0",
+  "description": "Comprehensive workspace for Flutter and Web development with all skills pre-installed",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "dev:all": "concurrently \"npm run dev:web\" \"npm run dev:flutter\"",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:flutter": "flutter run --flavor development",
+    "build:all": "npm run build:web && flutter build apk --flavor production",
+    "build:web": "npm run build --workspace=apps/web",
+    "test:all": "npm run test:web && flutter test",
+    "test:web": "npm run test --workspace=apps/web",
+    "lint:all": "npm run lint:web && flutter analyze",
+    "lint:web": "npm run lint --workspace=apps/web",
+    "format": "prettier --write \"**/*.{js,ts,json,md,css,html}\"",
+    "skills:find": "npx skills find",
+    "skills:update": "npx skills update"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "prettier": "^3.2.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "packageManager": "npm@10.0.0"
+}

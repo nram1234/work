@@ -1,0 +1,33 @@
+name: flutter_app
+description: Flutter mobile application for team collaboration project
+publish_to: 'none'
+version: '1.0.0'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+# Skills configuration
+# Skills loaded automatically from ~/.agents/skills/
+skills:
+  architecture: flutter/agent-plugins@flutter-apply-architecture-best-practices
+  responsive_layout: flutter/agent-plugins@flutter-build-responsive-layout
+  fix_layout_issues: flutter/agent-plugins@flutter-fix-layout-issues
+  widget_test: flutter/agent-plugins@flutter-add-widget-test
+  integration_test: flutter/agent-plugins@flutter-add-integration-test
+  json_serialization: flutter/agent-plugins@flutter-implement-json-serialization
+  routing: flutter/agent-plugins@flutter-setup-declarative-routing
+  localization: flutter/agent-plugins@flutter-setup-localization
+  http: flutter/agent-plugins@flutter-use-http-package

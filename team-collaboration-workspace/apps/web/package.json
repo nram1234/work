@@ -1,0 +1,40 @@
+{
+  "name": "web-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "next": "^14.1.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "typescript": "^5.3.0",
+    "eslint": "^8.56.0",
+    "eslint-config-next": "^14.1.0",
+    "jest": "^29.7.0",
+    "@testing-library/react": "^14.2.0",
+    "prettier": "^3.2.5"
+  },
+  "skills": {
+    "design": "vercel-labs/agent-skills@web-design-guidelines",
+    "frontend": "anthropics/skills@frontend-design",
+    "deploy": "vercel-labs/agent-skills@deploy-to-vercel",
+    "optimize": "vercel-labs/agent-skills@vercel-optimize",
+    "accessibility": "addyosmani/web-quality-skills@accessibility",
+    "performance": "addyosmani/web-quality-skills@performance",
+    "ui_taste": "uizze.sh@ui-taste",
+    "design_taste": "leonxlnx/taste-skill@design-taste-frontend",
+    "tailwind": "wshobson/agents@tailwind-design-system"
+  }
+}

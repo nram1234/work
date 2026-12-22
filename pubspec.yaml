@@ -1,8 +1,7 @@
 name: frame_guard
-description: "FrameGuard - a camera-assisted framing guide for photographing carved and embossed surfaces."
+description: A live camera quality gate for photographing carved surfaces.
 publish_to: 'none'
-
-version: 1.0.0+1
+version: '1.0.0'
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -10,21 +9,13 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
-  # The only package doing camera or image work in this app, per the spec.
-  # Image analysis is hand-written Dart; see lib/vision/.
   camera: ^0.11.0
-  # Added in phase 7 with the user's sign-off: the spec wants captures in the
-  # app documents directory (durable), but camera itself only writes to the
-  # OS temp/cache dir (verified in its sources: getCacheDir /
-  # temporaryDirectory). path_provider is pure Dart and we write no native
-  # code - same class of utility as cupertino_icons. See LOG.md.
-  path_provider: ^2.1.4
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
+  flutter_lints: ^5.0.0
 
 flutter:
   uses-material-design: true
